@@ -83,24 +83,26 @@ driver_table ESP300_access`; motor's `docs/motorDeviceDriver.html` for the
 models): `ESP300Setup` once,
 `ESP300Config` per controller, motor records on `basic_motor.db` with DTYP
 `ESP300` and `OUT "#C<card> S<axis-1> @"`. The ESP302 is driven over its
-Ethernet command port (TCP 5001, one client at a time; an ESP301's RS-232 port
-needs a terminal server). The ibek entities, in
+Ethernet command port (TCP 5001, one client at a time); an ESP301's RS-232
+port over the host's own serial port or a terminal server. The ibek entities, in
 `ibek-support-geecs/motorNewport/motorNewport.ibek.support.yaml`:
 
 - `motorNewport.ESP300Setup` — once per IOC, before any controller (stated,
   not enforced: a second one re-allocates the card table): `max_controllers`,
   `scan_rate`, and the two switches below.
-- `motorNewport.ESP300Controller` — the asyn IP port and the card.
-- `motorNewport.ESP300LineController` — the same controller on a
-  `geecsSerial.Port` (a host's own serial port, a USB adapter, a terminal
-  server): the card, on that port; the line settings are the port
-  entity's. An ESP301's RS-232 as found on geecs-epics' two (firmware
-  1.1.0, 2026-12-07): 19200 8N1 with RTS/CTS (`baud: 19200`, `crtscts:
-  true`), no terminators on the port entity (the driver sets its own).
-  Fake-proven 2026-12-07 on tag 2026.10.3b16's image with this file
-  mounted over the image's: a boot through a `geecsSerial.Port` sent the
-  same queries as `ESP300Controller`'s and no write. On a tty: owed, the
-  first start of geecs-epics' ESP301 instances.
+- `motorNewport.ESP300Controller` — the card, on a `geecsSerial.Port`
+  (geecs-epics decision 15; up to tag 2026.10.3b16 it took an `address` and
+  opened a TCP port itself, so a config written for those tags gains a
+  `geecsSerial.Port` with that address when its pin moves past them: at
+  2026-12-07 geecs-epics' `esptest1`, `u-esp302-01` and `u-esp302-02`, all
+  pinned to 2026.10.1). An ESP302: the port's address is `host:5001`, a raw
+  socket. An ESP301's RS-232 as found on geecs-epics' two (firmware 1.1.0,
+  2026-12-07): `baud: 19200`, `crtscts: true`; no terminators on the port
+  entity (the driver sets its own at iocInit). Fake-proven 2026-12-07 on
+  2026.10.3b16's image with this file mounted over the image's: the boot's
+  requests are the same, in the same order, as the old entity's on the
+  same fake, and none is a write. On a tty with RTS/CTS: owed, the first
+  start of geecs-epics' ESP301 instances, before this merges.
 - `motorNewport.ESP300Axis` — one motor record per axis.
 
 **Resolution.** The driver reports position as `TP? / resolution`, where
