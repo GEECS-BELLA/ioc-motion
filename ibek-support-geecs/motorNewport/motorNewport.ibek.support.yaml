@@ -250,8 +250,8 @@ entity_models:
 
   - name: ESP300Controller
     description: |-
-      One ESP300-family controller over TCP: its Ethernet command port (ESP302)
-      or a terminal server in front of its RS-232 port. The driver sets the
+      One ESP300-family controller over TCP: its Ethernet command port (ESP302).
+      A controller on a serial line takes ESP300LineController instead. The driver sets the
       terminators itself (CR out, LF in; replies are CR LF). The controller's
       Ethernet port serves one client at a time.
     parameters:
@@ -278,6 +278,40 @@ entity_models:
           drvAsynIPPortConfigure("{{name}}", "{{address}}", 0, 0, 0)
           # ESP300Config(card, asynPort, asynAddress)
           ESP300Config({{card}}, "{{name}}", 0)
+
+  - name: ESP300LineController
+    description: |-
+      One ESP300-family controller on a serial line: a geecsSerial.Port carries
+      it (a host's own port, a USB adapter or a terminal server), and the line
+      settings are that entity's. An ESP301's RS-232 port as found on
+      geecs-epics' two (firmware 1.1.0): 19200 8N1 with RTS/CTS, so the port
+      takes baud 19200 and crtscts true, and no terminators of its own: the
+      driver sets them (CR out, LF in; replies are CR LF). ESP300Axis takes
+      this controller as it takes an ESP300Controller.
+    parameters:
+      name:
+        type: id
+        description: |-
+          This controller's name, which its axes reference (the asyn port is
+          the geecsSerial.Port's)
+      port:
+        type: object
+        description: |-
+          The geecsSerial.Port this line is on
+      P:
+        type: str
+        description: |-
+          PV prefix of this controller's motor records, with its trailing colon
+      card:
+        type: int
+        description: |-
+          The driver's card index (0 .. max_controllers-1); the C of each axis's OUT link
+        default: 0
+
+    pre_init:
+      - value: |
+          # ESP300Config(card, asynPort, asynAddress)
+          ESP300Config({{card}}, "{{port.name}}", 0)
 
   - name: ESP300Axis
     description: |-

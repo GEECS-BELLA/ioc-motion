@@ -91,6 +91,16 @@ needs a terminal server). The ibek entities, in
   not enforced: a second one re-allocates the card table): `max_controllers`,
   `scan_rate`, and the two switches below.
 - `motorNewport.ESP300Controller` — the asyn IP port and the card.
+- `motorNewport.ESP300LineController` — the same controller on a
+  `geecsSerial.Port` (a host's own serial port, a USB adapter, a terminal
+  server): the card, on that port; the line settings are the port
+  entity's. An ESP301's RS-232 as found on geecs-epics' two (firmware
+  1.1.0, 2026-12-07): 19200 8N1 with RTS/CTS (`baud: 19200`, `crtscts:
+  true`), no terminators on the port entity (the driver sets its own).
+  Fake-proven 2026-12-07 on tag 2026.10.3b16's image with this file
+  mounted over the image's: a boot through a `geecsSerial.Port` sent the
+  same queries as `ESP300Controller`'s and no write. On a tty: owed, the
+  first start of geecs-epics' ESP301 instances.
 - `motorNewport.ESP300Axis` — one motor record per axis.
 
 **Resolution.** The driver reports position as `TP? / resolution`, where
