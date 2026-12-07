@@ -19,7 +19,7 @@ entity_models:
       23). Creation sends VE? (and, with check_moves, TE? until 0); the
       poller sends TP? and MD? per axis. The 8742's Ethernet port is not a
       serial line (decision 15 does not apply): the entity creates its own
-      asyn IP port, as ESP300Controller does.
+      asyn IP port, as EnsembleController does.
     parameters:
       name:
         type: id

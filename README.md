@@ -83,14 +83,31 @@ driver_table ESP300_access`; motor's `docs/motorDeviceDriver.html` for the
 models): `ESP300Setup` once,
 `ESP300Config` per controller, motor records on `basic_motor.db` with DTYP
 `ESP300` and `OUT "#C<card> S<axis-1> @"`. The ESP302 is driven over its
-Ethernet command port (TCP 5001, one client at a time; an ESP301's RS-232 port
-needs a terminal server). The ibek entities, in
+Ethernet command port (TCP 5001, one client at a time); an ESP301's RS-232
+port over the host's own serial port or a terminal server. The ibek entities, in
 `ibek-support-geecs/motorNewport/motorNewport.ibek.support.yaml`:
 
 - `motorNewport.ESP300Setup` — once per IOC, before any controller (stated,
   not enforced: a second one re-allocates the card table): `max_controllers`,
   `scan_rate`, and the two switches below.
-- `motorNewport.ESP300Controller` — the asyn IP port and the card.
+- `motorNewport.ESP300Controller` — the card, on a `geecsSerial.Port`
+  (geecs-epics decision 15; up to tag 2026.10.3b16 it took an `address` and
+  opened a TCP port itself: at 2026-12-07 geecs-epics' `esptest1` (with its
+  sim twin, which mounts the same config: the two pins move together),
+  `u-esp302-01` and `u-esp302-02` are written that way, all pinned to
+  2026.10.1). When such a config's pin moves past those tags: it gains a
+  `geecsSerial.Port` with that address (`host:5001`, a raw socket, for an
+  ESP302) and a `baud` (the entity requires one; a raw socket sends none),
+  the controller names it as `port`, and the trace lines those configs
+  give on the controller's name (`asynSetTraceMask("ESP1", ...)`) become
+  the port's `trace: true`: the controller's name is no longer an asyn
+  port. An ESP301's RS-232 as found on geecs-epics' two (firmware 1.1.0,
+  2026-12-07): `baud: 19200`, `crtscts: true`; no terminators on the port
+  entity (the driver sets its own at iocInit). Fake-proven 2026-12-07 on
+  2026.10.3b16's image with this file mounted over the image's: the boot's
+  requests are the same, in the same order, as the old entity's on the
+  same fake, and none is a write. On a tty with RTS/CTS: owed, the first
+  start of geecs-epics' ESP301 instances, before this merges.
 - `motorNewport.ESP300Axis` — one motor record per axis.
 
 **Resolution.** The driver reports position as `TP? / resolution`, where
@@ -1208,7 +1225,7 @@ The ibek entities (`ibek-support-geecs/motorNewFocus/motorNewFocus.ibek.support.
   controller on the connection), poll periods, `write_only_delay_ms` (10,
   upstream's example), and the four switches below. The 8742's Ethernet port
   is not a serial line, so it takes no `geecsSerial.Port` (as
-  `ESP300Controller`).
+  `EnsembleController`).
 - `motorNewFocus.NF874xAxis` — one channel (`unit` on the chain, `channel`
   1-4: ADDR = 4 x (unit - 1) + channel) as a motor record on
   `NF874xMotor.db` (added by the patch: MRES 1 step, EGU steps, RTRY 1 and
