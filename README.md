@@ -815,7 +815,7 @@ below the line:
 | `PIHexapodPosWithChar3` | 1: `#3` probed at init and used for positions while moving | 0: `#3` never sent; positions while moving come from `POS? <axis>` (upstream's single-byte read cannot take a multi-line reply: see the gaps) |
 | `PIHexapodJogAllowed` | 1: JOGF/JOGR send `MOV <axis> <travel limit>`, no `VMO` | 0: refused with an error, nothing sent |
 | `PIHexapodSetPosAllowed` | 1: SET (position redefine) sends `RON <axis> 0`, `POS <axis> <v>`, `RON <axis> 1` | 0: refused with an error, nothing sent |
-| `PIHexapodServoAllowed` | 1: the record's CNEN (or a write of the `PI_SUP_SERVO` parameter) sends `SVO <axis> 0` or `1` (the axis's servo off or on) | 0: refused with an error in the IOC log, nothing sent (`SVO? <axis>` is still read). The put itself succeeds for the client and the record's CNEN shows the value put, not the drive's state, until that axis's MSTA next changes (motor R7-4 mirrors the power bit into CNEN only then): read the servo from MSTA |
+| `PIHexapodServoAllowed` | 1: the record's CNEN (or a write of the `PI_SUP_SERVO` parameter) sends `SVO <axis> 0` or `1` (the axis's servo off or on) | 0: refused with an error in the IOC log, nothing sent (`SVO? <axis>` is still read). The put itself succeeds for the client and the record's CNEN shows the value put, not the drive's state, until that axis's MSTA next changes (motor R7-4 mirrors the power bit into CNEN only then). MSTA's power bit is the servo as `SVO? <axis>` read it at the IOC's start: this class does not poll it |
 | `PIHexapodAutoInit` | 0: nothing (upstream has no such step) | 1: `INI` once at creation, after the axes' init queries, when `#4` says not referenced (the LabVIEW device's start-up step); needs `PIHexapodHomeAllowed` 1 |
 | an axis's members | `deferred_move`, `deferred_position`, `deferred_relative`, `m_velocity`, `m_positionCts`, `m_position`, `m_movingStateMask` and the two travel limits are never initialised. With `deferred_move` set by chance (the same axis at every boot of one build) the axis read MSTA "moving" from boot (upstream's hexapod `getStatus` ORs the flag in, and `processDeferredMoves` reads it for every controller class: stock R1-3-1 is affected the same way), an ordinary move on it reached its target and never reported done, and the first `DEFER` on/off sent it a `MOV` to the stale target with nothing put (geecs-epics #256, ioc-motion #21) | all set to 0 in the axis's constructor, and the hexapod class's pivot (`m_PivotX/Y/Z`, published every poll: garbage in `RBPIVOT_*` when `SPI? RST` went unanswered at init) in its own (fix, no switch) |
 | `getStatus` servo state | left uninitialized (random problem bit) | the state the driver knows (fix, no switch) |
@@ -846,13 +846,15 @@ pivot setters and `PI_SupportError.db`'s `CLEAR_ERR` are not loaded).
   and `PICoordinateSystem` (the C-887) derive from `PIHexapodController`, so
   they inherit the switches' refusals, but their own reference run
   (`PIGCS2_HexapodController::referenceVelCts`: `SVO <axis> 1`, then `FRF`)
-  asks neither `PIHexapodHomeAllowed` nor `PIHexapodServoAllowed`. This
-  controller cannot take that class (`CSV?` goes unanswered); a C-887 port
-  starts by guarding it.
+  asks neither `PIHexapodHomeAllowed` nor `PIHexapodServoAllowed`, and their
+  `setVelocityCts` sends `VLS <v>` before every move whatever
+  `PIHexapodSendVel` says. This controller cannot take that class (`CSV?`
+  goes unanswered); a C-887 port starts by guarding both.
 - **A refused CNEN still shows in the record.** With `PIHexapodServoAllowed`
   0 the put succeeds for the client (the record logs the driver's error,
   nothing is sent) and `CNEN` reads the value put until the axis's MSTA
-  next changes. The servo's state is MSTA's power bit and `SVO?`.
+  next changes. MSTA's power bit is the servo as `SVO?` read it once, at
+  the IOC's start (`initAxis`); this class never polls it.
 - **A refused move ends where it is.** `VMO` answering `1` (or the
   controller refusing the `MOV`) returns an error from the driver's `move`;
   the record completes the move at the old position and the message is in
