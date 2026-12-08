@@ -117,7 +117,8 @@ entity_models:
         type: bool
         description: |-
           Upstream: the record's CNEN sends SVO <axis> 0|1 (the axis's servo
-          off or on). false refuses it with an error and sends nothing; the
+          off or on). false refuses it with an error in the IOC log and sends
+          nothing (the record's CNEN still shows the value put: README); the
           driver's own reads (SVO? <axis>) are not affected. Applies to every
           PI hexapod controller in the IOC.
         default: false

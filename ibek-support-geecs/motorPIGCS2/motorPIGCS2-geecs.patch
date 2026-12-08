@@ -191,20 +191,21 @@ index a173e52..8234f4f 100644
      {
      	asynPrint(m_pInterface->m_pCurrentLogSink, ASYN_TRACE_FLOW,
 diff --git a/pigcs2App/src/PIGCSController.h b/pigcs2App/src/PIGCSController.h
-index 65ce11a..bec13c3 100644
+index 65ce11a..1c4039b 100644
 --- a/pigcs2App/src/PIGCSController.h
 +++ b/pigcs2App/src/PIGCSController.h
-@@ -64,6 +64,9 @@ public:
+@@ -64,6 +64,10 @@ public:
      virtual asynStatus getAxisPositionCts(PIasynAxis* pAxis);
      virtual asynStatus getServo(PIasynAxis* pAxis,int& servoState);
      virtual asynStatus setServo(PIasynAxis* pAxis, int servoState);
 +    // ioc-motion: may a record's CNEN (motorClosedLoop_) or the PI_SUP_SERVO parameter switch this
-+    // axis's servo? Upstream: always. PIHexapodController answers from PIHexapodServoAllowed.
++    // axis's servo? Upstream: always. PIHexapodController, and the classes derived from it, answer from
++    // PIHexapodServoAllowed.
 +    virtual bool servoWriteAllowed(PIasynAxis* pAxis) { return true; }
      virtual asynStatus resetControlMode(PIasynAxis* pAxis){return asynSuccess;}
      virtual asynStatus getResolution(PIasynAxis* pAxis, double& resolution );
      virtual asynStatus getStatus(PIasynAxis* pAxis, int& homing, int& moving, int& negLimit, int& posLimit, int& servoControl) = 0;
-@@ -74,6 +77,13 @@ public:
+@@ -74,6 +78,13 @@ public:
      virtual asynStatus hasLimitSwitches(PIasynAxis* pAxis);
      virtual asynStatus hasReferenceSensor(PIasynAxis* pAxis);
      virtual asynStatus getReferencedState(PIasynAxis* axis);
@@ -219,10 +220,10 @@ index 65ce11a..bec13c3 100644
  	virtual asynStatus getEnableAxis(PIasynAxis* pAxis, int& axisEnableState);
  
 diff --git a/pigcs2App/src/PIHexapodController.cpp b/pigcs2App/src/PIHexapodController.cpp
-index 2f7f0d6..7705207 100644
+index 2f7f0d6..0176e8e 100644
 --- a/pigcs2App/src/PIHexapodController.cpp
 +++ b/pigcs2App/src/PIHexapodController.cpp
-@@ -15,7 +15,59 @@ Original Author: Steffen Rau
+@@ -15,7 +15,61 @@ Original Author: Steffen Rau
  #include "PIasynAxis.h"
  #include "PIInterface.h"
  #include <stdlib.h>
@@ -253,8 +254,10 @@ index 2f7f0d6..7705207 100644
 +//                        0: refused with an error, nothing sent.
 +//   PIHexapodSetPosAllowed 1: the record's SET redefines the position (RON 0, POS, RON 1);
 +//                        0: refused with an error, nothing sent.
-+//   PIHexapodServoAllowed 1: the record's CNEN sends SVO <axis> 0|1;
-+//                        0: refused with an error, nothing sent.
++//   PIHexapodServoAllowed 1: the record's CNEN (or the PI_SUP_SERVO parameter) sends SVO <axis> 0|1;
++//                        0: refused with an error, nothing sent. Asked in PIasynController::writeInt32 of
++//                        this class and the two that derive from it (PIGCS2_HexapodController,
++//                        PICoordinateSystem: the C-887), whose own reference run still sends SVO <axis> 1.
 +//   PIHexapodAutoInit    0: nothing (upstream has no such step);
 +//                        1: when #4 reports not referenced (bit 16 clear) at init, send INI once
 +//                        the axes have asked their init queries (the LabVIEW device's start-up
@@ -282,7 +285,7 @@ index 2f7f0d6..7705207 100644
  
  //#undef asynPrint
  //#define asynPrint(user,reason,format...) 0
-@@ -34,27 +86,49 @@ asynStatus PIHexapodController::init(void)
+@@ -34,27 +88,49 @@ asynStatus PIHexapodController::init(void)
      if (status == asynSuccess)
      {
          m_bCanReadStatusWithChar4 = true;
@@ -338,7 +341,7 @@ index 2f7f0d6..7705207 100644
      return status;
  }
  
-@@ -68,6 +142,7 @@ asynStatus PIHexapodController::getGlobalState(asynMotorAxis** pAxes, int numAxe
+@@ -68,6 +144,7 @@ asynStatus PIHexapodController::getGlobalState(asynMotorAxis** pAxes, int numAxe
      if (status != asynSuccess)
      {
  printf("PIGCSController::getGlobalState() failed, status %d", status);
@@ -346,7 +349,7 @@ index 2f7f0d6..7705207 100644
  return status;
      }
  
-@@ -78,6 +153,26 @@ return status;
+@@ -78,6 +155,26 @@ return status;
      {
          m_bHoming = false;
      }
@@ -373,7 +376,7 @@ index 2f7f0d6..7705207 100644
      for(int i=0; i<numAxes; i++)
      {
          ((PIasynAxis*)pAxes[i])->m_bMoving = (moving != 0);
-@@ -93,6 +188,7 @@ asynStatus PIHexapodController::getStatus(PIasynAxis* pAxis, int& homing, int& m
+@@ -93,6 +190,7 @@ asynStatus PIHexapodController::getStatus(PIasynAxis* pAxis, int& homing, int& m
         homing = m_bHoming ? 1:0;
  
         moving = pAxis->m_bMoving || pAxis->deferred_move;
@@ -381,7 +384,7 @@ index 2f7f0d6..7705207 100644
      return asynSuccess;
  }
  
-@@ -126,7 +222,57 @@ asynStatus PIHexapodController::findConnectedAxes()
+@@ -126,7 +224,57 @@ asynStatus PIHexapodController::findConnectedAxes()
  asynStatus PIHexapodController::initAxis(PIasynAxis* pAxis)
  {
      pAxis->m_movingStateMask = 1;
@@ -440,7 +443,7 @@ index 2f7f0d6..7705207 100644
  }
  
  asynStatus PIHexapodController::getReferencedState(PIasynAxis* pAxis)
-@@ -143,8 +289,8 @@ asynStatus PIHexapodController::getReferencedState(PIasynAxis* pAxis)
+@@ -143,8 +291,8 @@ asynStatus PIHexapodController::getReferencedState(PIasynAxis* pAxis)
      {
          return status;
      }
@@ -451,7 +454,7 @@ index 2f7f0d6..7705207 100644
      return status;
  }
  
-@@ -163,6 +309,21 @@ asynStatus PIHexapodController::moveCts( PIasynAxis* pAxis, int targetCts )
+@@ -163,6 +311,21 @@ asynStatus PIHexapodController::moveCts( PIasynAxis* pAxis, int targetCts )
          double relative = double(targetCts - pAxis->m_positionCts) * pAxis->m_CPUdenominator / pAxis->m_CPUnumerator;
          sprintf(cmd,"MRW %s %f", pAxis->m_szAxisName, relative);
      }
@@ -473,7 +476,7 @@ index 2f7f0d6..7705207 100644
      status = m_pInterface->sendOnly(cmd);
      if (asynSuccess != status)
      {
-@@ -206,6 +367,17 @@ asynStatus PIHexapodController::moveCts( PIasynAxis** pAxesArray, int* pTargetCt
+@@ -206,6 +369,17 @@ asynStatus PIHexapodController::moveCts( PIasynAxis** pAxesArray, int* pTargetCt
          strcat(cmd, subCmd);
          pAxis->m_lastDirection = (pTargetCtsArray[axis] > pAxis->m_positionCts) ? 1 : 0;
      }
@@ -491,7 +494,7 @@ index 2f7f0d6..7705207 100644
      status = m_pInterface->sendOnly(cmd);
      if (asynSuccess != status)
      {
-@@ -235,8 +407,10 @@ asynStatus PIHexapodController::moveCts( PIasynAxis** pAxesArray, int* pTargetCt
+@@ -235,8 +409,10 @@ asynStatus PIHexapodController::moveCts( PIasynAxis** pAxesArray, int* pTargetCt
  asynStatus PIHexapodController::getAxisPosition(PIasynAxis* pAxis, double& position)
  {
      //m_pInterface->m_pCurrentLogSink = m_pInterface;
@@ -503,7 +506,7 @@ index 2f7f0d6..7705207 100644
          return PIGCSController::getAxisPosition(pAxis, position);
      }
      if (m_bCanReadPosWithChar3)
-@@ -424,20 +598,199 @@ asynStatus PIHexapodController::ReadPivotSettings()
+@@ -424,20 +600,201 @@ asynStatus PIHexapodController::ReadPivotSettings()
      return status;
  }
  
@@ -544,12 +547,14 @@ index 2f7f0d6..7705207 100644
 +
 +bool PIHexapodController::servoWriteAllowed(PIasynAxis* pAxis)
 +{
-+    // ioc-motion: the record's CNEN would send SVO <axis> 0|1 (PIasynController::writeInt32)
++    // ioc-motion: the record's CNEN (motorClosedLoop_), or a write of the PI_SUP_SERVO parameter, would send
++    // SVO <axis> 0|1 (PIasynController::writeInt32). The record's CNEN field keeps the value put: the motor
++    // record mirrors the drive's state into it only when MSTA next changes.
 +    if (!PIHexapodServoAllowed)
 +    {
 +        asynUser* log = pAxis->m_pasynUser ? pAxis->m_pasynUser : m_pInterface->m_pCurrentLogSink;
 +        asynPrint(log, ASYN_TRACE_ERROR,
-+                  "PIHexapodController::servoWriteAllowed() refused: PIHexapodServoAllowed is 0 (CNEN would send SVO %s 0|1)\n",
++                  "PIHexapodController::servoWriteAllowed() refused: PIHexapodServoAllowed is 0 (a servo write would send SVO %s 0|1)\n",
 +                  pAxis->m_szAxisName);
 +        return false;
 +    }
@@ -710,10 +715,10 @@ index 2f7f0d6..7705207 100644
  
  asynStatus PIHexapodController::haltAxis(PIasynAxis* pAxis)
 diff --git a/pigcs2App/src/PIHexapodController.h b/pigcs2App/src/PIHexapodController.h
-index fc11048..9309a02 100644
+index fc11048..31e84f9 100644
 --- a/pigcs2App/src/PIHexapodController.h
 +++ b/pigcs2App/src/PIHexapodController.h
-@@ -24,6 +24,15 @@ class PIHexapodController : public PIGCSController
+@@ -24,17 +24,30 @@ class PIHexapodController : public PIGCSController
  public:
  	PIHexapodController(PIInterface* pInterface, const char* szIDN)
  	: PIGCSController(pInterface, szIDN)
@@ -727,9 +732,14 @@ index fc11048..9309a02 100644
 +	, m_bStatusWordFresh(false)
 +	, m_bAutoInitPending(false)
  	{
++		// ioc-motion: upstream leaves the pivot to the heap; it is read back at init (SPI? RST) and published
++		// every poll, so a lost reply showed garbage in RBPIVOT_X/Y/Z with no alarm
++		m_PivotX = 0.0;
++		m_PivotY = 0.0;
++		m_PivotZ = 0.0;
  	}
  	~PIHexapodController() {}
-@@ -31,10 +40,9 @@ public:
+ 
  	virtual asynStatus init(void);
  	virtual asynStatus initAxis(PIasynAxis* pAxis);
  
@@ -743,7 +753,7 @@ index fc11048..9309a02 100644
  
  	virtual asynStatus setAccelerationCts( PIasynAxis* pAxis, double acceleration)	{ return asynSuccess; }
  	virtual asynStatus setAcceleration( PIasynAxis* pAxis, double acceleration)	{ return asynSuccess; }
-@@ -47,6 +55,13 @@ public:
+@@ -47,6 +60,13 @@ public:
      	return asynSuccess;
      }
      virtual asynStatus getReferencedState(PIasynAxis* pAxis);
@@ -757,7 +767,7 @@ index fc11048..9309a02 100644
  
  	virtual asynStatus haltAxis(PIasynAxis* pAxis);
  
-@@ -55,7 +70,13 @@ public:
+@@ -55,7 +75,13 @@ public:
  
  	virtual asynStatus moveCts( PIasynAxis* pAxis, int target);
  	virtual asynStatus moveCts( PIasynAxis** pAxesArray, int* pTargetCtsArray, int numAxes);
@@ -771,7 +781,7 @@ index fc11048..9309a02 100644
  
      virtual asynStatus SetPivotX(double value);
      virtual asynStatus SetPivotY(double value);
-@@ -82,6 +103,17 @@ protected:
+@@ -82,6 +108,17 @@ protected:
  private:
      bool m_bCanReadStatusWithChar4;
      bool m_bCanReadPosWithChar3;
@@ -832,7 +842,7 @@ index 8d3ca9e..5700e69 100644
 +variable(PIHexapodServoAllowed, int)
 +variable(PIHexapodAutoInit, int)
 diff --git a/pigcs2App/src/PIasynAxis.cpp b/pigcs2App/src/PIasynAxis.cpp
-index c725d90..15685a6 100644
+index c725d90..7bfc547 100644
 --- a/pigcs2App/src/PIasynAxis.cpp
 +++ b/pigcs2App/src/PIasynAxis.cpp
 @@ -51,7 +51,7 @@ PIasynAxis::PIasynAxis(PIasynController *pController, PIGCSController* pGCSContr
@@ -849,7 +859,7 @@ index c725d90..15685a6 100644
  , m_pGCSController(pGCSController)
  {
 +      // ioc-motion: upstream leaves these to the heap. deferred_move set by chance made an axis read
-+      // "moving" for good (PIHexapodController::getStatus ORs it in): its moves never reported done,
++      // "moving" for good (PIHexapodController::getStatus, upstream's, ORs it in): its moves never reported done,
 +      // and the first deferred set sent it a MOV to deferred_position, a target nobody wrote.
 +      deferred_position = 0.0;
 +      deferred_move = 0;

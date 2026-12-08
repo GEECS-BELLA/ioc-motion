@@ -29,7 +29,8 @@ libs:
 #   PIHexapodServoAllowed  (PIHexapodController.cpp)  1: the record's CNEN sends SVO <axis> 0|1; 0: refused
 #   PIHexapodAutoInit      (PIHexapodController.cpp)  0: nothing; 1: INI at init when #4 says not referenced
 # and the fixes: every member of an axis initialised (upstream leaves the
-# deferred-move flag and target, among others, to the heap), getStatus
+# deferred-move flag and target, among others, to the heap) and the hexapod
+# class's pivot, getStatus
 # reporting the servo state it knows (upstream leaves it uninitialized), counts rounded, the axis's asynUser set, INI without an
 # axis identifier, the aggregate status parameter kept (MSTA at init), #4 read
 # every poll for the controller-level records, no MOV while not referenced,
