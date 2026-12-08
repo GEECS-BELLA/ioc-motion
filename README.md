@@ -747,7 +747,7 @@ The ibek entities (`ibek-support-geecs/motorPIGCS2/motorPIGCS2.ibek.support.yaml
   sets the asyn port's terminators itself (input `\n`, output none: it
   appends LF to every command and sends the single-byte commands bare).
 - `motorPIGCS2.PIHexapodController` — the driver on that port, six axes,
-  poll periods and the eight switches below; loads `PIHexapodCtrl.db`
+  poll periods and the nine switches below; loads `PIHexapodCtrl.db`
   (`DEFER`, `STATUS_WORD`, `REFERENCED`, `INITIALISING`, `STATE`, `INIT`,
   `RBPIVOT_X/Y/Z`, `LAST_ERR`).
 - `motorPIGCS2.PIHexapodAxis` — one axis as a motor record on
@@ -802,7 +802,7 @@ RST`; then per axis **`SVO <axis> 1`** (a write), `VEL? <axis>`, `POS?
 reference run (every axis, to 0). A stop: the single byte `#24`, then `ERR?`
 expecting 10.
 
-`motorPIGCS2-geecs.patch` adds eight iocsh variables, each defaulting to
+`motorPIGCS2-geecs.patch` adds nine iocsh variables, each defaulting to
 upstream behaviour (`variable()` lines in `PI_GCS2Support.dbd`), and the fixes
 below the line:
 
@@ -815,7 +815,9 @@ below the line:
 | `PIHexapodPosWithChar3` | 1: `#3` probed at init and used for positions while moving | 0: `#3` never sent; positions while moving come from `POS? <axis>` (upstream's single-byte read cannot take a multi-line reply: see the gaps) |
 | `PIHexapodJogAllowed` | 1: JOGF/JOGR send `MOV <axis> <travel limit>`, no `VMO` | 0: refused with an error, nothing sent |
 | `PIHexapodSetPosAllowed` | 1: SET (position redefine) sends `RON <axis> 0`, `POS <axis> <v>`, `RON <axis> 1` | 0: refused with an error, nothing sent |
+| `PIHexapodServoAllowed` | 1: the record's CNEN sends `SVO <axis> 0` or `1` (the axis's servo off or on) | 0: refused with an error, nothing sent (`SVO? <axis>` is still read) |
 | `PIHexapodAutoInit` | 0: nothing (upstream has no such step) | 1: `INI` once at creation, after the axes' init queries, when `#4` says not referenced (the LabVIEW device's start-up step); needs `PIHexapodHomeAllowed` 1 |
+| an axis's members | `deferred_move`, `deferred_position`, `deferred_relative`, `m_velocity`, `m_positionCts`, `m_position`, `m_movingStateMask` and the two travel limits are never initialised. With `deferred_move` set by chance (the same axis at every boot of one build) the axis read MSTA "moving" from boot (our `getStatus` ORs the flag in), an ordinary move on it reached its target and never reported done, and the first `DEFER` on/off sent it a `MOV` to the stale target with nothing put (geecs-epics #256, ioc-motion #21) | all set to 0 in the axis's constructor (fix, no switch) |
 | `getStatus` servo state | left uninitialized (random problem bit) | the state the driver knows (fix, no switch) |
 | `INI` | `INI X` | `INI` with no axis identifier: PI's doc text for the M-8X0 and F-206 (an identifier names the separate axes A, B) (fix, no switch) |
 | `#4` | read per axis at init and after a home | also once per poll pass and after every `MOV`, for the controller-level records and every axis's homed bit; a failed read marks the records INVALID (fix, no switch) |
@@ -828,9 +830,9 @@ below the line:
 | an empty reply in `PIInterface::sendAndReceive` | the continuation test indexes the byte before the buffer (`inputBuff[strlen(inputBuff)-1]` on an empty string): on this controller every IOC start, since `CSV?` at creation is never answered, and a lost `*IDN?` | guarded, both overloads (fix, no switch) |
 
 `PIHexapodController`'s `init_servo`, `home_allowed`, `vmo_check`,
-`send_velocity`, `pos_with_char3`, `jog_allowed`, `set_position_allowed` and
-`auto_init` render them and default to false, false, true, false, false,
-false, false, false: an IOC start sends queries only, the reference run is
+`send_velocity`, `pos_with_char3`, `jog_allowed`, `set_position_allowed`,
+`servo_allowed` and `auto_init` render them and default to false, false,
+true, false, false, false, false, false, false: an IOC start sends queries only, the reference run is
 refused until an instance sets `home_allowed`, every move is checked against
 the controller's workspace, and the controller's velocity is left alone. They
 are global to the IOC (every PI hexapod in it). The patch also adds
