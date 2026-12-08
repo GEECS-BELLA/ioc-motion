@@ -17,7 +17,7 @@ libs:
   - motor
   - asyn
 
-# The patch (motorPIGCS2-geecs.patch): eight iocsh variables, upstream
+# The patch (motorPIGCS2-geecs.patch): nine iocsh variables, upstream
 # behaviour (1 / 0 as noted) by default:
 #   PIHexapodInitServo     (PIHexapodController.cpp)  1: SVO <axis> 1 per axis at init; 0: SVO? <axis> read instead
 #   PIHexapodHomeAllowed   (PIHexapodController.cpp)  1: INI from the INIT record or the record's home; 0: refused with an error
@@ -26,9 +26,12 @@ libs:
 #   PIHexapodPosWithChar3  (PIHexapodController.cpp)  1: #3 probed and used while moving; 0: never sent, POS? <axis>
 #   PIHexapodJogAllowed    (PIHexapodController.cpp)  1: JOGF/JOGR send MOV <axis> <limit>; 0: refused
 #   PIHexapodSetPosAllowed (PIHexapodController.cpp)  1: SET sends RON/POS/RON; 0: refused
+#   PIHexapodServoAllowed  (PIHexapodController.cpp)  1: the record's CNEN sends SVO <axis> 0|1; 0: refused
 #   PIHexapodAutoInit      (PIHexapodController.cpp)  0: nothing; 1: INI at init when #4 says not referenced
-# and the fixes: getStatus reporting the servo state it knows (upstream leaves
-# it uninitialized), counts rounded, the axis's asynUser set, INI without an
+# and the fixes: every member of an axis initialised (upstream leaves the
+# deferred-move flag and target, among others, to the heap) and the hexapod
+# class's pivot, getStatus
+# reporting the servo state it knows (upstream leaves it uninitialized), counts rounded, the axis's asynUser set, INI without an
 # axis identifier, the aggregate status parameter kept (MSTA at init), #4 read
 # every poll for the controller-level records, no MOV while not referenced,
 # *IDN? asked once more when the first goes unanswered, an empty reply no

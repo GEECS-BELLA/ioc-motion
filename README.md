@@ -747,7 +747,7 @@ The ibek entities (`ibek-support-geecs/motorPIGCS2/motorPIGCS2.ibek.support.yaml
   sets the asyn port's terminators itself (input `\n`, output none: it
   appends LF to every command and sends the single-byte commands bare).
 - `motorPIGCS2.PIHexapodController` — the driver on that port, six axes,
-  poll periods and the eight switches below; loads `PIHexapodCtrl.db`
+  poll periods and the nine switches below; loads `PIHexapodCtrl.db`
   (`DEFER`, `STATUS_WORD`, `REFERENCED`, `INITIALISING`, `STATE`, `INIT`,
   `RBPIVOT_X/Y/Z`, `LAST_ERR`).
 - `motorPIGCS2.PIHexapodAxis` — one axis as a motor record on
@@ -802,7 +802,7 @@ RST`; then per axis **`SVO <axis> 1`** (a write), `VEL? <axis>`, `POS?
 reference run (every axis, to 0). A stop: the single byte `#24`, then `ERR?`
 expecting 10.
 
-`motorPIGCS2-geecs.patch` adds eight iocsh variables, each defaulting to
+`motorPIGCS2-geecs.patch` adds nine iocsh variables, each defaulting to
 upstream behaviour (`variable()` lines in `PI_GCS2Support.dbd`), and the fixes
 below the line:
 
@@ -815,7 +815,9 @@ below the line:
 | `PIHexapodPosWithChar3` | 1: `#3` probed at init and used for positions while moving | 0: `#3` never sent; positions while moving come from `POS? <axis>` (upstream's single-byte read cannot take a multi-line reply: see the gaps) |
 | `PIHexapodJogAllowed` | 1: JOGF/JOGR send `MOV <axis> <travel limit>`, no `VMO` | 0: refused with an error, nothing sent |
 | `PIHexapodSetPosAllowed` | 1: SET (position redefine) sends `RON <axis> 0`, `POS <axis> <v>`, `RON <axis> 1` | 0: refused with an error, nothing sent |
+| `PIHexapodServoAllowed` | 1: the record's CNEN (or a write of the `PI_SUP_SERVO` parameter) sends `SVO <axis> 0` or `1` (the axis's servo off or on) | 0: refused with an error in the IOC log, nothing sent (`SVO? <axis>` is still read). The put itself succeeds for the client and the record's CNEN shows the value put, not the drive's state, until that axis's MSTA next changes (motor R7-4 mirrors the power bit into CNEN only then). MSTA's power bit is the servo as `SVO? <axis>` read it at the IOC's start: this class does not poll it |
 | `PIHexapodAutoInit` | 0: nothing (upstream has no such step) | 1: `INI` once at creation, after the axes' init queries, when `#4` says not referenced (the LabVIEW device's start-up step); needs `PIHexapodHomeAllowed` 1 |
+| an axis's members | `deferred_move`, `deferred_position`, `deferred_relative`, `m_velocity`, `m_positionCts`, `m_position`, `m_movingStateMask` and the two travel limits are never initialised. With `deferred_move` set by chance (the same axis at every boot of one build) the axis read MSTA "moving" from boot (upstream's hexapod `getStatus` ORs the flag in, and `processDeferredMoves` reads it for every controller class: stock R1-3-1 is affected the same way), an ordinary move on it reached its target and never reported done, and the first `DEFER` on/off sent it a `MOV` to the stale target with nothing put (geecs-epics #256, ioc-motion #21) | all set to 0 in the axis's constructor, and the hexapod class's pivot (`m_PivotX/Y/Z`, published every poll: garbage in `RBPIVOT_*` when `SPI? RST` went unanswered at init) in its own (fix, no switch) |
 | `getStatus` servo state | left uninitialized (random problem bit) | the state the driver knows (fix, no switch) |
 | `INI` | `INI X` | `INI` with no axis identifier: PI's doc text for the M-8X0 and F-206 (an identifier names the separate axes A, B) (fix, no switch) |
 | `#4` | read per axis at init and after a home | also once per poll pass and after every `MOV`, for the controller-level records and every axis's homed bit; a failed read marks the records INVALID (fix, no switch) |
@@ -828,9 +830,9 @@ below the line:
 | an empty reply in `PIInterface::sendAndReceive` | the continuation test indexes the byte before the buffer (`inputBuff[strlen(inputBuff)-1]` on an empty string): on this controller every IOC start, since `CSV?` at creation is never answered, and a lost `*IDN?` | guarded, both overloads (fix, no switch) |
 
 `PIHexapodController`'s `init_servo`, `home_allowed`, `vmo_check`,
-`send_velocity`, `pos_with_char3`, `jog_allowed`, `set_position_allowed` and
-`auto_init` render them and default to false, false, true, false, false,
-false, false, false: an IOC start sends queries only, the reference run is
+`send_velocity`, `pos_with_char3`, `jog_allowed`, `set_position_allowed`,
+`servo_allowed` and `auto_init` render them and default to false, false,
+true, false, false, false, false, false, false: an IOC start sends queries only, the reference run is
 refused until an instance sets `home_allowed`, every move is checked against
 the controller's workspace, and the controller's velocity is left alone. They
 are global to the IOC (every PI hexapod in it). The patch also adds
@@ -840,6 +842,19 @@ pivot setters and `PI_SupportError.db`'s `CLEAR_ERR` are not loaded).
 
 ### Known gaps (R1-3-1, with the patch), from reading it
 
+- **The switches are proven on the GCS-1 class only.** `PIGCS2_HexapodController`
+  and `PICoordinateSystem` (the C-887) derive from `PIHexapodController`, so
+  they inherit the switches' refusals, but their own reference run
+  (`PIGCS2_HexapodController::referenceVelCts`: `SVO <axis> 1`, then `FRF`)
+  asks neither `PIHexapodHomeAllowed` nor `PIHexapodServoAllowed`, and their
+  `setVelocityCts` sends `VLS <v>` before every move whatever
+  `PIHexapodSendVel` says. This controller cannot take that class (`CSV?`
+  goes unanswered); a C-887 port starts by guarding both.
+- **A refused CNEN still shows in the record.** With `PIHexapodServoAllowed`
+  0 the put succeeds for the client (the record logs the driver's error,
+  nothing is sent) and `CNEN` reads the value put until the axis's MSTA
+  next changes. MSTA's power bit is the servo as `SVO?` read it once, at
+  the IOC's start (`initAxis`); this class never polls it.
 - **A refused move ends where it is.** `VMO` answering `1` (or the
   controller refusing the `MOV`) returns an error from the driver's `move`;
   the record completes the move at the old position and the message is in

@@ -113,11 +113,20 @@ entity_models:
           POS <axis> <v>, RON <axis> 1. false refuses it with an error and
           sends nothing. Applies to every PI hexapod controller in the IOC.
         default: false
+      servo_allowed:
+        type: bool
+        description: |-
+          Upstream: the record's CNEN sends SVO <axis> 0|1 (the axis's servo
+          off or on). false refuses it with an error in the IOC log and sends
+          nothing (the record's CNEN still shows the value put: README); the
+          driver's own reads (SVO? <axis>) are not affected. Applies to every
+          PI hexapod controller in the IOC.
+        default: false
 
     pre_init:
       - when: first
         value: |
-          # ioc-motion's PI hexapod patch (README): upstream behaviour is 1, 1, 0, 1, 1, 1, 1, 0
+          # ioc-motion's PI hexapod patch (README): upstream behaviour is 1, 1, 0, 1, 1, 1, 1, 1, 0
           var PIHexapodInitServo {{ 1 if init_servo else 0 }}
           var PIHexapodHomeAllowed {{ 1 if home_allowed else 0 }}
           var PIHexapodVmoCheck {{ 1 if vmo_check else 0 }}
@@ -125,6 +134,7 @@ entity_models:
           var PIHexapodPosWithChar3 {{ 1 if pos_with_char3 else 0 }}
           var PIHexapodJogAllowed {{ 1 if jog_allowed else 0 }}
           var PIHexapodSetPosAllowed {{ 1 if set_position_allowed else 0 }}
+          var PIHexapodServoAllowed {{ 1 if servo_allowed else 0 }}
           var PIHexapodAutoInit {{ 1 if auto_init else 0 }}
       - value: |
           # PI_GCS2_CreateController(portName, asynPort, numAxes, priority, stackSize, movingPollMs, idlePollMs)
