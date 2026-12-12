@@ -15,7 +15,7 @@ new file mode 100644
 index 0000000..acb5e82
 --- /dev/null
 +++ b/newportApp/Db/SMC100Motor.db
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +# ioc-motion: one SMC100 axis (one controller address on the RS-485 chain) as a
 +# motor record on SMC100Driver (DTYP asynMotor), and nothing else: no auxiliary
 +# records with links into the driver. RSTM defaults to Never, so the record never
@@ -46,6 +46,7 @@ index 0000000..acb5e82
 +	field(RDBD, "$(RDBD=0)")
 +	field(RTRY, "$(RTRY=0)")
 +	field(RSTM, "$(RSTM=Never)")
++	field(NTM,  "$(NTM=YES)")
 +	field(TWV,  "$(TWV=1)")
 +	field(DISP, "$(DISP=0)")
 +}

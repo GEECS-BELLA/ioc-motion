@@ -173,8 +173,23 @@ entity_models:
       RDBD:
         type: float
         description: |-
-          Retry deadband (EGU); with RTRY 0 only DMOV's "at position" uses it
+          Retry deadband (EGU). With RTRY 0 it gates neither DMOV (which
+          follows the controller's done) nor any alarm; it sets the
+          new-target monitor's deadband, NTMF x (|BDST| + RDBD)
         default: 0.0001
+      NTM:
+        type: bool
+        description: |-
+          The record's new-target monitor (default on, upstream's): during a
+          move it sends a STOP when the readback is past the target, against
+          the commanded direction, by more than NTMF x (|BDST| + RDBD). A
+          controller with hysteresis compensation loaded (BH in ZT) overshoots
+          every move in one direction by up to BH and comes back while TS reads
+          MOVING, so with BH above that band a poll that lands in the overshoot
+          stops the move there, past its target, with DMOV 1 and no retry
+          (RTRY 0). false for such a stage (U_TRAServer01, BH 0.0085: README
+          "SMC100")
+        default: true
       DISP:
         type: bool
         description: |-
@@ -202,6 +217,7 @@ entity_models:
           DHLM:
           DLLM:
           RDBD:
+          NTM: "{{ 'YES' if NTM else 'NO' }}"
           DISP: "{{ 1 if DISP else 0 }}"
 
   # Newport ESP300 / ESP301 / ESP302 (motorNewport drvESP300 + devESP300, a
