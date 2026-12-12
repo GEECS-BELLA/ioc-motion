@@ -186,7 +186,8 @@ ibek entities (`ibek-support-geecs/motorNewport/motorNewport.ibek.support.yaml`)
   poll periods, `mres` (the driver's step size and every axis's `MRES`, one
   value so they cannot disagree) and the two switches below.
 - `motorNewport.SMC100Axis` — one chain address as a motor record on
-  `SMC100Motor.db` (added by the patch: RSTM Never, RTRY 0, DISP on by default).
+  `SMC100Motor.db` (added by the patch: RSTM Never, RTRY 0, DISP on by default,
+  `NTM` the record's default unless the entity says false: below).
 
 **Units and `mres`.** The controller takes and reports float positions in the
 stage's preset units (mm for a linear stage); the driver divides `TP` by its
@@ -254,6 +255,23 @@ default to false. They are global to the IOC (every SMC100 line in it). Both
 are worth proposing upstream: the setters as no-ops (or `setPosition` as an
 error, since the SMC100 has no position redefine), the status as a full `TS`
 decode; until then they live here.
+
+### The new-target monitor and hysteresis compensation (`NTM`)
+
+The motor record (R7-4, motorRecord.cc `process()` L1304-L1341, NTM Yes by
+default) sends a STOP during a move whose readback is past the target, against
+the commanded direction, by more than `NTMF` x (|`BDST`| + `RDBD`) (NTMF 2:
+0.002 mm at RDBD 0.001). A controller with hysteresis compensation (`BH` in
+`ZT`) overshoots every move in one direction by up to BH and comes back while
+`TS` reads 28 (MOVING). On U_TRAServer01 (`BH` 0.0085, geecs-epics
+`services/undulator/motion/u-traserver01/records/2026-12-11-write-phase/`) a
++0.05 mm move's poll read 2.85 µm past the target and the record sent `1ST`
+(it prints `<record>:tdir = 0`); the next poll read the stage 1e-5 mm from its
+target, but a STOP in the overshoot can leave the stage past the target by up to
+BH, with DMOV 1 and no retry (RTRY 0). `SMC100Axis`'s `NTM` (default true:
+the record's default, upstream's) renders the field; `NTM: false` for a stage
+with BH above the band. With RTRY 0, `RDBD` gates neither DMOV nor any alarm;
+its one effect here is that band.
 
 ### Known gaps (R1-3, with the patch), from reading it
 
