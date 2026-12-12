@@ -260,8 +260,9 @@ decode; until then they live here.
 
 The motor record (R7-4, motorRecord.cc `process()` L1304-L1341, NTM Yes by
 default) sends a STOP during a move whose readback is past the target, against
-the commanded direction, by more than `NTMF` x (|`BDST`| + `RDBD`) (NTMF 2:
-0.002 mm at RDBD 0.001). A controller with hysteresis compensation (`BH` in
+the commanded direction, by more than `NTMF` x (|`BDST`| + `RDBD`) (NTMF 2 by
+default; U_TRAServer01's BDST 0 and RDBD 0.001 give 0.002 mm; the entity's
+default RDBD 0.0001 gives 0.0002 mm, and RDBD is raised to |MRES| at least). A controller with hysteresis compensation (`BH` in
 `ZT`) overshoots every move in one direction by up to BH and comes back while
 `TS` reads 28 (MOVING). On U_TRAServer01 (`BH` 0.0085, geecs-epics
 `services/undulator/motion/u-traserver01/records/2026-12-11-write-phase/`) a
