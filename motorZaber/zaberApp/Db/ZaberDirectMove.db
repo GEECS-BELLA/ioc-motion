@@ -1,0 +1,27 @@
+# ioc-motion: the Zaber direct move, for one axis (the motorZaber.ZaberDirectMove
+# entity, which also calls ZaberAxisDirectMove): a target in the motor
+# record's dial units, sent as "move abs" at once, a move in progress
+# included (the device replaces it). For a loop that retargets on every
+# sample. The motor record's VAL is not changed; its RBV and DMOV follow the
+# stage as for any move. DRVL/DRVH bound the target (the axis's DLLM/DHLM).
+record(ao, "$(P)$(M):move_direct_mres")
+{
+	field(DESC, "Dial units per count, direct move")
+	field(DTYP, "asynFloat64")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_DIRECT_MRES")
+	field(VAL,  "$(MRES)")
+	field(PINI, "YES")
+	field(PREC, "9")
+}
+record(ao, "$(P)$(M):move_direct")
+{
+	field(DESC, "Move now, replacing a move in progress")
+	field(DTYP, "asynFloat64")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_MOVE_DIRECT")
+	field(EGU,  "$(EGU)")
+	field(PREC, "$(PREC)")
+	field(DRVL, "$(DLLM)")
+	field(DRVH, "$(DHLM)")
+	field(LOPR, "$(DLLM)")
+	field(HOPR, "$(DHLM)")
+}

@@ -1137,6 +1137,24 @@ own stored `maxspeed` and `accel` govern and the record's VELO is
 informational. The driver never writes a setting: they are the device's
 configuration (decision 15's exception).
 
+**The direct move (opt-in, one axis at a time).** A loop that retargets on
+every sample cannot use the motor record: a new `VAL` during a move makes
+the record stop and then start the new move, so a target arriving every
+30 ms never overrides the one in flight. The `motorZaber.ZaberDirectMove`
+entity, listed after an axis's `ZaberAxis` with the same controller,
+motor, `P`, `M`, `MRES` and limits, adds `$(P)$(M):move_direct` (dial units,
+`DRVL`/`DRVH` the axis's limits) and calls `ZaberAxisDirectMove`. A put
+sends `move abs <target>` at once, BUSY or not, and the device replaces the
+move in progress (Zaber ASCII: a new move command interrupts the current
+one); no `get pos` before it, the poller's last position standing for the
+stage's. Refused, with the put's record alarmed and the reason in the log,
+without a fresh poll, without a reference (`WR`) unless
+`allow_unreferenced`, toward a latched `WL`, and under `on_for_move`; the
+stage's stored limits refuse a target beyond them (`RJ`). The motor
+record's `VAL` is left alone; its `RBV` and `DMOV` follow the stage as for
+any move. An axis without the entity refuses a direct move. DIR Pos and OFF
+0 only: the target is in dial units.
+
 **Stop.** `stop` is sent unless a fresh, valid `get pos` reply says the
 axis is IDLE: a timeout, a garbled line or a rejection sends it anyway (a
 stop to an idle axis is harmless; one lost to a dropped reply is not), and a

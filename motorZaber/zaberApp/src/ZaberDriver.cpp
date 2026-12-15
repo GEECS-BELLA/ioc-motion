@@ -23,7 +23,10 @@
  *                        home (only with allow_home); driver enable /
  *                        driver disable (only with power_policy on_for_move);
  *                        warnings clear (only with allow_clear_warnings, on
- *                        a put to the axis's clear_warnings record)
+ *                        a put to the axis's clear_warnings record);
+ *                        move abs <pos> on a put to move_direct (only on an
+ *                        axis given ZaberAxisDirectMove), sent while BUSY too:
+ *                        the device replaces the move in progress
  * A reply is "@<dd> <a> <id> OK|RJ IDLE|BUSY <flag> <data>[:CC]" CR LF. Only
  * the reply with this command's address, axis and id is taken: alerts ("!"),
  * info lines ("#"), another address's reply and a late reply to an earlier
@@ -89,6 +92,8 @@ ZaberController::ZaberController(const char *portName, const char *serialPortNam
   createParam(ZaberResolutionString, asynParamInt32, &ZaberResolution_);
   createParam(ZaberClearWarningsString, asynParamInt32, &ZaberClearWarnings_);
   createParam(ZaberStopFailedString, asynParamInt32, &ZaberStopFailed_);
+  createParam(ZaberMoveDirectString, asynParamFloat64, &ZaberMoveDirect_);
+  createParam(ZaberDirectMresString, asynParamFloat64, &ZaberDirectMres_);
 
   if (pasynOctetSyncIO->connect(serialPortName, 0, &pasynUserController_, NULL)) {
     asynPrint(pasynUserSelf, ASYN_TRACE_ERROR, "%s: cannot connect to serial port %s\n",
@@ -132,6 +137,29 @@ asynStatus ZaberController::writeInt32(asynUser *pasynUser, epicsInt32 value)
     return asynSuccess;
   }
   return asynMotorController::writeInt32(pasynUser, value);
+}
+
+/** The direct move's two records: move_direct_mres (once, at boot: the dial
+  * units per native unit) and move_direct (a target in dial units). A refused
+  * or failed direct move returns an error, so the put's record alarms (a
+  * loop sees its write fail); the IOC log says why. */
+asynStatus ZaberController::writeFloat64(asynUser *pasynUser, epicsFloat64 value)
+{
+  int reason = pasynUser->reason;
+  if (reason == ZaberMoveDirect_ || reason == ZaberDirectMres_) {
+    ZaberAxis *pAxis = getAxis(pasynUser);
+    if (!pAxis) return asynError;
+    setDoubleParam(pAxis->axisNo_, reason, value);
+    if (reason == ZaberDirectMres_) {
+      pAxis->setDirectMres(value);
+      callParamCallbacks(pAxis->axisNo_);
+      return asynSuccess;
+    }
+    asynStatus status = pAxis->moveDirect(value);
+    callParamCallbacks(pAxis->axisNo_);
+    return status;
+  }
+  return asynMotorController::writeFloat64(pasynUser, value);
 }
 
 /** The LRC checksum: the 8-bit sum of the bytes after the message type up to
@@ -240,6 +268,7 @@ asynStatus ZaberController::exchange(int device, int axis, const char *command, 
 ZaberAxis::ZaberAxis(ZaberController *pC, int axisNo)
   : asynMotorAxis(pC, axisNo),
     pC_(pC), device_(0), axis_(1), speedArgs_(0), allowHome_(0), allowUnreferenced_(0), allowClear_(0),
+    allowDirect_(0), directMres_(0.0),
     powerPolicy_(ZABER_POWER_LEAVE), powerOffDelay_(0.0), identified_(0), firmware_(0), moving_(0), busy_(0),
     idDone_(0), idPasses_(0), wlSide_(ZABER_WL_NONE), flagsComplete_(1), stopFailed_(0), statusSentRunning_(0),
     homed_(0), failures_(0), backoff_(0), driverOn_(1), weDisabled_(0), lastDirPositive_(1), offPending_(0),
@@ -548,6 +577,72 @@ asynStatus ZaberAxis::move(double position, int relative, double minVelocity, do
   return asynSuccess;
 }
 
+/** The direct move: "move abs <target>" at once, with no "get pos" before it
+  * (the poller's last position stands for the stage's) and BUSY allowed: a
+  * move in progress is replaced by the device. For a loop that retargets on
+  * every sample, on an axis given ZaberAxisDirectMove only. The motor
+  * record's guards that hold here hold too: refused without a fresh poll,
+  * without a reference (WR) unless allow_unreferenced, toward a latched WL,
+  * and under on_for_move (no driver enable per sample); the stage's stored
+  * limits refuse a target beyond them (RJ), and the record's DRVL/DRVH bound
+  * the target. The record's VAL is not changed: it stays its own last target. */
+asynStatus ZaberAxis::moveDirect(double position)
+{
+  static const char *functionName = "moveDirect";
+  char command[ZABER_REPLY_LEN];
+  ZaberReply r;
+
+  if (!allowDirect_ || !device_) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: no direct move on this axis\n",
+              driverName, functionName, device_, axis_);
+    return asynError;
+  }
+  if (!(directMres_ > 0) || !isfinite(position)) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: MRES %g, target %g: refused\n",
+              driverName, functionName, device_, axis_, directMres_, position);
+    return asynError;
+  }
+  if (failures_ > 0) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: the last poll failed: refused\n",
+              driverName, functionName, device_, axis_);
+    return asynError;
+  }
+  if (powerPolicy_ == ZABER_POWER_ON_FOR_MOVE) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: power policy on_for_move: refused\n",
+              driverName, functionName, device_, axis_);
+    return asynError;
+  }
+  if ((!flagsComplete_ || hasFlag("WR")) && !allowUnreferenced_) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: no reference position known (WR): refused\n",
+              driverName, functionName, device_, axis_);
+    return asynError;
+  }
+  long target = NINT(position / directMres_);
+  if ((wlSide_ == ZABER_WL_HIGH && target > lastPos_) || (wlSide_ == ZABER_WL_LOW && target < lastPos_)) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: WL latched on that side: refused\n",
+              driverName, functionName, device_, axis_);
+    return asynError;
+  }
+  snprintf(command, sizeof(command), "move abs %ld", target);
+  asynStatus status = cmd(command, &r);
+  if (status) return status;
+  takeFlags(r);
+  if (!r.ok) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: '%s' rejected (%s)\n",
+              driverName, functionName, device_, axis_, command, r.data);
+    return asynError;
+  }
+  moving_ = 1;
+  busy_ = 1;
+  setStopFailed(0);
+  lastDirPositive_ = target >= lastPos_ ? 1 : 0;
+  setIntegerParam(pC_->motorStatusDirection_, lastDirPositive_);
+  setIntegerParam(pC_->motorStatusDone_, 0);
+  setIntegerParam(pC_->motorStatusMoving_, 1);
+  callParamCallbacks();
+  return asynSuccess;
+}
+
 /** "move vel" exists, but a jog that loses its stop runs to the end of travel:
   * refused; the record's tweaks (TWF/TWR) are moves and work. */
 asynStatus ZaberAxis::moveVelocity(double minVelocity, double maxVelocity, double acceleration)
@@ -823,6 +918,23 @@ extern "C" int ZaberAxisConfig(const char *portName, int motor, int device, int 
   return asynSuccess;
 }
 
+/** ZaberAxisDirectMove(portName, motor): this axis's move_direct record may
+  * send (ZaberDirectMove.db; the motorZaber.ZaberDirectMove entity). Only an
+  * axis named here: every other axis refuses a direct move. */
+extern "C" int ZaberAxisDirectMove(const char *portName, int motor)
+{
+  ZaberController *pC = static_cast<ZaberController *>(findAsynPortDriver(portName));
+  ZaberAxis *pAxis = (pC && motor >= 1 && motor <= MAX_ZABER_AXES) ? pC->getAxis(motor - 1) : NULL;
+  if (!pAxis) {
+    printf("ZaberAxisDirectMove: no Zaber controller port '%s' with a motor %d\n", portName ? portName : "", motor);
+    return asynError;
+  }
+  pC->lock();
+  pAxis->allowDirectMove(1);
+  pC->unlock();
+  return asynSuccess;
+}
+
 static const iocshArg createArg0 = {"Port name", iocshArgString};
 static const iocshArg createArg1 = {"Serial port name", iocshArgString};
 static const iocshArg createArg2 = {"Number of axes", iocshArgInt};
@@ -854,8 +966,18 @@ static void axisCallFunc(const iocshArgBuf *args)
                   args[6].sval, args[7].sval, args[8].ival, args[9].ival);
 }
 
+static const iocshArg directArg0 = {"Port name", iocshArgString};
+static const iocshArg directArg1 = {"Motor (1-based record axis)", iocshArgInt};
+static const iocshArg * const directArgs[] = {&directArg0, &directArg1};
+static const iocshFuncDef directDef = {"ZaberAxisDirectMove", 2, directArgs};
+static void directCallFunc(const iocshArgBuf *args)
+{
+  ZaberAxisDirectMove(args[0].sval, args[1].ival);
+}
+
 static void ZaberRegister(void)
 {
+  iocshRegister(&directDef, directCallFunc);
   iocshRegister(&createDef, createCallFunc);
   iocshRegister(&axisDef, axisCallFunc);
   initHookRegister(zaberInitHook);
