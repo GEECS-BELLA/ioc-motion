@@ -93,6 +93,7 @@ ZaberController::ZaberController(const char *portName, const char *serialPortNam
   createParam(ZaberClearWarningsString, asynParamInt32, &ZaberClearWarnings_);
   createParam(ZaberStopFailedString, asynParamInt32, &ZaberStopFailed_);
   createParam(ZaberMoveDirectString, asynParamFloat64, &ZaberMoveDirect_);
+  createParam(ZaberDirectBlockedString, asynParamInt32, &ZaberDirectBlocked_);
 
   if (pasynOctetSyncIO->connect(serialPortName, 0, &pasynUserController_, NULL)) {
     asynPrint(pasynUserSelf, ASYN_TRACE_ERROR, "%s: cannot connect to serial port %s\n",
@@ -127,6 +128,14 @@ ZaberAxis* ZaberController::getAxis(int axisNo)
   * refused put leaves no standing WRITE alarm. */
 asynStatus ZaberController::writeInt32(asynUser *pasynUser, epicsInt32 value)
 {
+  if (pasynUser->reason == ZaberDirectBlocked_) {
+    ZaberAxis *pAxis = getAxis(pasynUser);
+    if (!pAxis) return asynError;
+    pAxis->setDirectBlocked(value);
+    setIntegerParam(pAxis->axisNo_, ZaberDirectBlocked_, value ? 1 : 0);
+    callParamCallbacks(pAxis->axisNo_);
+    return asynSuccess;
+  }
   if (pasynUser->reason == ZaberClearWarnings_) {
     ZaberAxis *pAxis = getAxis(pasynUser);
     if (!pAxis) return asynError;
@@ -146,9 +155,17 @@ asynStatus ZaberController::writeFloat64(asynUser *pasynUser, epicsFloat64 value
   if (pasynUser->reason == ZaberMoveDirect_) {
     ZaberAxis *pAxis = getAxis(pasynUser);
     if (!pAxis) return asynError;
-    setDoubleParam(pAxis->axisNo_, ZaberMoveDirect_, value);
     asynStatus status = pAxis->moveDirect(value);
-    callParamCallbacks(pAxis->axisNo_);
+    if (status == asynSuccess) {
+      setParamStatus(pAxis->axisNo_, ZaberMoveDirect_, asynSuccess);
+      setDoubleParam(pAxis->axisNo_, ZaberMoveDirect_, value);
+      callParamCallbacks(pAxis->axisNo_);
+    } else {
+      /* refused or failed: the record reads back where the stage is, in alarm
+       * (the readback carries the error status), so a loop's last target is
+       * the position, and the refusal shows until the next move */
+      pAxis->echoPosition(status);
+    }
     return status;
   }
   return asynMotorController::writeFloat64(pasynUser, value);
@@ -260,7 +277,7 @@ asynStatus ZaberController::exchange(int device, int axis, const char *command, 
 ZaberAxis::ZaberAxis(ZaberController *pC, int axisNo)
   : asynMotorAxis(pC, axisNo),
     pC_(pC), device_(0), axis_(1), speedArgs_(0), allowHome_(0), allowUnreferenced_(0), allowClear_(0),
-    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0), recordMove_(0),
+    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0), directBlocked_(1), recordMove_(0),
     powerPolicy_(ZABER_POWER_LEAVE), powerOffDelay_(0.0), identified_(0), firmware_(0), moving_(0), busy_(0),
     idDone_(0), idPasses_(0), wlSide_(ZABER_WL_NONE), flagsComplete_(1), stopFailed_(0), statusSentRunning_(0),
     homed_(0), failures_(0), backoff_(0), driverOn_(1), weDisabled_(0), lastDirPositive_(1), offPending_(0),
@@ -593,6 +610,11 @@ asynStatus ZaberAxis::moveDirect(double position)
               driverName, functionName, device_, axis_);
     return asynError;
   }
+  if (directBlocked_) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: the record's DISP or SPMG blocks direct moves: refused\n",
+              driverName, functionName, device_, axis_);
+    return asynError;
+  }
   if (!(directMres_ > 0) || !(directLow_ < directHigh_) || !isfinite(position) || position < directLow_ ||
       position > directHigh_) {
     asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: target %g outside %g..%g (MRES %g): refused\n",
@@ -645,6 +667,13 @@ asynStatus ZaberAxis::moveDirect(double position)
   callParamCallbacks();
   pC_->wakeupPoller();                   /* polls at the moving period now: a record's move wakes it, this is not one */
   return asynSuccess;
+}
+
+void ZaberAxis::echoPosition(asynStatus status)
+{
+  pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, status);
+  pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
+  pC_->callParamCallbacks(axisNo_);
 }
 
 /** "move vel" exists, but a jog that loses its stop runs to the end of travel:
@@ -795,6 +824,15 @@ asynStatus ZaberAxis::poll(bool *moving)
     setIntegerParam(pC_->motorStatusLowLimit_, wlSide_ == ZABER_WL_LOW);
     if (wlSide_ == ZABER_WL_UNKNOWN) problem = 1;
     if (!busy_) setStopFailed(0);        /* at rest: the stop question is settled */
+    /* The direct move's record reads back the stage at rest (asyn:READBACK):
+     * after a boot or a record move it is where the stage is, so a loop that
+     * takes its last target from it starts there; during a move of any kind
+     * it keeps the target it was given. */
+    if (allowDirect_ && !busy_ && !moving_) {
+      /* at rest: the position, the status cleared (a refusal's alarm lasts until this poll) */
+      pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, asynSuccess);
+      pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
+    }
 
     /* The end of a move. Under leave: done when the device is IDLE. Under
      * on_for_move (as motorAerotech's power policy): still not done (DMOV 0)
@@ -942,6 +980,7 @@ extern "C" int ZaberAxisDirectMove(const char *portName, int motor, double mres,
   }
   pC->lock();
   pAxis->allowDirectMove(mres, low, high);
+  pAxis->echoPosition(asynSuccess);     /* the record's first read (iocInit) is the position, never 0 */
   pC->unlock();
   return asynSuccess;
 }

@@ -53,7 +53,8 @@
  * move command interrupts the current one). For a loop that retargets on every
  * sample; the motor record's own move path is unchanged. */
 #define ZaberMoveDirectString "ZABER_MOVE_DIRECT"
-#define NUM_ZABER_PARAMS 13
+#define ZaberDirectBlockedString "ZABER_DIRECT_BLOCKED"   /* 1 while the record's DISP is 1 or SPMG is not Go (ZaberDirectMove.db) */
+#define NUM_ZABER_PARAMS 14
 
 /* The identity reads after get version, each retried until the device answers it (OK or RJ) */
 enum { ZABER_ID_DEVICEID = 1, ZABER_ID_SERIAL = 2, ZABER_ID_PERIPHERAL = 4, ZABER_ID_RESOLUTION = 8,
@@ -94,6 +95,9 @@ public:
     * resolution and limits at boot (no record can change them); position in dial units */
   void allowDirectMove(double mres, double low, double high)
   { allowDirect_ = 1; directMres_ = mres; directLow_ = low; directHigh_ = high; }
+  void setDirectBlocked(int blocked) { directBlocked_ = blocked ? 1 : 0; }
+  /** The direct move's record at rest: the stage's position, status success */
+  void echoPosition(asynStatus status);
   asynStatus moveDirect(double position);
   /** This axis is configured as (device, axis) */
   bool isAt(int device, int axis) const { return device_ == device && axis_ == axis; }
@@ -110,6 +114,7 @@ private:
   double directMres_;     /**< Dial units per native unit for the direct move (the record's MRES, from ZaberDirectMove.db); 0: unset, refused */
   double directLow_;      /**< The direct move's lowest target, dial units (the axis's DLLM): a target outside is refused, not clamped */
   double directHigh_;     /**< Its highest (DHLM); low >= high: unset, refused */
+  int directBlocked_;     /**< The record's DISP or SPMG blocks direct moves (from move_direct_blocked); 1 until it says otherwise */
   int powerPolicy_;       /**< ZaberPowerPolicy */
   double powerOffDelay_;  /**< s after a move ends before "driver disable" (on_for_move) */
   int identified_;        /**< get version answered and every identity read in idDone_ */
@@ -177,6 +182,7 @@ protected:
   int ZaberClearWarnings_;
   int ZaberStopFailed_;
   int ZaberMoveDirect_;
+  int ZaberDirectBlocked_;
 
 private:
   int nextId_;            /**< The next message id, 0..99 */
