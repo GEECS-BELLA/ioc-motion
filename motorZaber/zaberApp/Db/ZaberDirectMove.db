@@ -8,8 +8,8 @@
 # while the record's DISP is 1 or SPMG is not Go (move_direct_blocked, through
 # move_direct_block_set, tells the driver), so an operator's Stop or Pause is not undone by the next
 # sample. At rest the record reads back the stage's position (asyn:READBACK,
-# each idle poll): after a boot, a record move or a refusal it holds where
-# the stage is, so a loop that takes its last target from it starts there;
+# each idle poll, when the stage rests anywhere but the last direct move's
+# target): after a boot, a record move or a refusal it holds where the stage is, so a loop that takes its last target from it starts there;
 # during a move it keeps the target given. The motor record's VAL is not
 # changed by a direct move; its RBV and DMOV follow the stage.
 record(calc, "$(P)$(M):move_direct_blocked")
