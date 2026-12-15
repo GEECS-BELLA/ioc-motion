@@ -94,6 +94,8 @@ ZaberController::ZaberController(const char *portName, const char *serialPortNam
   createParam(ZaberStopFailedString, asynParamInt32, &ZaberStopFailed_);
   createParam(ZaberMoveDirectString, asynParamFloat64, &ZaberMoveDirect_);
   createParam(ZaberDirectMresString, asynParamFloat64, &ZaberDirectMres_);
+  createParam(ZaberDirectLowString, asynParamFloat64, &ZaberDirectLow_);
+  createParam(ZaberDirectHighString, asynParamFloat64, &ZaberDirectHigh_);
 
   if (pasynOctetSyncIO->connect(serialPortName, 0, &pasynUserController_, NULL)) {
     asynPrint(pasynUserSelf, ASYN_TRACE_ERROR, "%s: cannot connect to serial port %s\n",
@@ -146,12 +148,15 @@ asynStatus ZaberController::writeInt32(asynUser *pasynUser, epicsInt32 value)
 asynStatus ZaberController::writeFloat64(asynUser *pasynUser, epicsFloat64 value)
 {
   int reason = pasynUser->reason;
-  if (reason == ZaberMoveDirect_ || reason == ZaberDirectMres_) {
+  if (reason == ZaberMoveDirect_ || reason == ZaberDirectMres_ || reason == ZaberDirectLow_ ||
+      reason == ZaberDirectHigh_) {
     ZaberAxis *pAxis = getAxis(pasynUser);
     if (!pAxis) return asynError;
     setDoubleParam(pAxis->axisNo_, reason, value);
-    if (reason == ZaberDirectMres_) {
-      pAxis->setDirectMres(value);
+    if (reason != ZaberMoveDirect_) {
+      if (reason == ZaberDirectMres_) pAxis->setDirectMres(value);
+      else if (reason == ZaberDirectLow_) pAxis->setDirectLow(value);
+      else pAxis->setDirectHigh(value);
       callParamCallbacks(pAxis->axisNo_);
       return asynSuccess;
     }
@@ -268,7 +273,7 @@ asynStatus ZaberController::exchange(int device, int axis, const char *command, 
 ZaberAxis::ZaberAxis(ZaberController *pC, int axisNo)
   : asynMotorAxis(pC, axisNo),
     pC_(pC), device_(0), axis_(1), speedArgs_(0), allowHome_(0), allowUnreferenced_(0), allowClear_(0),
-    allowDirect_(0), directMres_(0.0),
+    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0),
     powerPolicy_(ZABER_POWER_LEAVE), powerOffDelay_(0.0), identified_(0), firmware_(0), moving_(0), busy_(0),
     idDone_(0), idPasses_(0), wlSide_(ZABER_WL_NONE), flagsComplete_(1), stopFailed_(0), statusSentRunning_(0),
     homed_(0), failures_(0), backoff_(0), driverOn_(1), weDisabled_(0), lastDirPositive_(1), offPending_(0),
@@ -597,9 +602,10 @@ asynStatus ZaberAxis::moveDirect(double position)
               driverName, functionName, device_, axis_);
     return asynError;
   }
-  if (!(directMres_ > 0) || !isfinite(position)) {
-    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: MRES %g, target %g: refused\n",
-              driverName, functionName, device_, axis_, directMres_, position);
+  if (!(directMres_ > 0) || !(directLow_ < directHigh_) || !isfinite(position) || position < directLow_ ||
+      position > directHigh_) {
+    asynPrint(pasynUser_, ASYN_TRACE_ERROR, "%s:%s: device %d axis %d: target %g outside %g..%g (MRES %g): refused\n",
+              driverName, functionName, device_, axis_, position, directLow_, directHigh_, directMres_);
     return asynError;
   }
   if (failures_ > 0) {

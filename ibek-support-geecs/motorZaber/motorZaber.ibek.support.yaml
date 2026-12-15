@@ -319,11 +319,11 @@ entity_models:
       DLLM:
         type: float
         description: |-
-          Lowest target accepted (the axis's DLLM)
+          Lowest target accepted (the axis's DLLM): a target below is refused, not clamped
       DHLM:
         type: float
         description: |-
-          Highest target accepted (the axis's DHLM)
+          Highest target accepted (the axis's DHLM): a target above is refused, not clamped
 
     pre_init:
       - value: |

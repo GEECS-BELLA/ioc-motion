@@ -54,7 +54,9 @@
  * sample; the motor record's own move path is unchanged. */
 #define ZaberMoveDirectString "ZABER_MOVE_DIRECT"
 #define ZaberDirectMresString "ZABER_DIRECT_MRES"
-#define NUM_ZABER_PARAMS 14
+#define ZaberDirectLowString  "ZABER_DIRECT_LOW"
+#define ZaberDirectHighString "ZABER_DIRECT_HIGH"
+#define NUM_ZABER_PARAMS 16
 
 /* The identity reads after get version, each retried until the device answers it (OK or RJ) */
 enum { ZABER_ID_DEVICEID = 1, ZABER_ID_SERIAL = 2, ZABER_ID_PERIPHERAL = 4, ZABER_ID_RESOLUTION = 8,
@@ -94,6 +96,8 @@ public:
   /** The direct move: allowed only after ZaberAxisDirectMove; position in dial units */
   void allowDirectMove(int allow) { allowDirect_ = allow ? 1 : 0; }
   void setDirectMres(double mres) { directMres_ = mres; }
+  void setDirectLow(double low) { directLow_ = low; }
+  void setDirectHigh(double high) { directHigh_ = high; }
   asynStatus moveDirect(double position);
   /** This axis is configured as (device, axis) */
   bool isAt(int device, int axis) const { return device_ == device && axis_ == axis; }
@@ -108,6 +112,8 @@ private:
   int allowClear_;        /**< 1: the clear_warnings record sends "warnings clear"; 0: refused */
   int allowDirect_;       /**< 1: ZaberAxisDirectMove was called for this axis: the move_direct record sends; 0: refused */
   double directMres_;     /**< Dial units per native unit for the direct move (the record's MRES, from ZaberDirectMove.db); 0: unset, refused */
+  double directLow_;      /**< The direct move's lowest target, dial units (the axis's DLLM): a target outside is refused, not clamped */
+  double directHigh_;     /**< Its highest (DHLM); low >= high: unset, refused */
   int powerPolicy_;       /**< ZaberPowerPolicy */
   double powerOffDelay_;  /**< s after a move ends before "driver disable" (on_for_move) */
   int identified_;        /**< get version answered and every identity read in idDone_ */
@@ -175,6 +181,8 @@ protected:
   int ZaberStopFailed_;
   int ZaberMoveDirect_;
   int ZaberDirectMres_;
+  int ZaberDirectLow_;
+  int ZaberDirectHigh_;
 
 private:
   int nextId_;            /**< The next message id, 0..99 */

@@ -1142,8 +1142,9 @@ every sample cannot use the motor record: a new `VAL` during a move makes
 the record stop and then start the new move, so a target arriving every
 30 ms never overrides the one in flight. The `motorZaber.ZaberDirectMove`
 entity, listed after an axis's `ZaberAxis` with the same controller,
-motor, `P`, `M`, `MRES` and limits, adds `$(P)$(M):move_direct` (dial units,
-`DRVL`/`DRVH` the axis's limits) and calls `ZaberAxisDirectMove`. A put
+motor, `P`, `M`, `MRES` and limits, adds `$(P)$(M):move_direct` (dial units;
+a target outside the axis's `DLLM`..`DHLM` is refused, not clamped, as the
+motor record refuses one) and calls `ZaberAxisDirectMove`. A put
 sends `move abs <target>` at once, BUSY or not, and the device replaces the
 move in progress (Zaber ASCII: a new move command interrupts the current
 one); no `get pos` before it, the poller's last position standing for the

@@ -3,7 +3,8 @@
 # record's dial units, sent as "move abs" at once, a move in progress
 # included (the device replaces it). For a loop that retargets on every
 # sample. The motor record's VAL is not changed; its RBV and DMOV follow the
-# stage as for any move. DRVL/DRVH bound the target (the axis's DLLM/DHLM).
+# stage as for any move. A target outside the axis's DLLM..DHLM is refused
+# (the put alarms, nothing sent), as the motor record refuses one; not clamped.
 record(ao, "$(P)$(M):move_direct_mres")
 {
 	field(DESC, "Dial units per count, direct move")
@@ -13,6 +14,26 @@ record(ao, "$(P)$(M):move_direct_mres")
 	field(PINI, "YES")
 	field(PREC, "9")
 }
+record(ao, "$(P)$(M):move_direct_low")
+{
+	field(DESC, "Lowest target, direct move")
+	field(DTYP, "asynFloat64")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_DIRECT_LOW")
+	field(VAL,  "$(DLLM)")
+	field(PINI, "YES")
+	field(EGU,  "$(EGU)")
+	field(PREC, "$(PREC)")
+}
+record(ao, "$(P)$(M):move_direct_high")
+{
+	field(DESC, "Highest target, direct move")
+	field(DTYP, "asynFloat64")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_DIRECT_HIGH")
+	field(VAL,  "$(DHLM)")
+	field(PINI, "YES")
+	field(EGU,  "$(EGU)")
+	field(PREC, "$(PREC)")
+}
 record(ao, "$(P)$(M):move_direct")
 {
 	field(DESC, "Move now, replacing a move in progress")
@@ -20,8 +41,6 @@ record(ao, "$(P)$(M):move_direct")
 	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_MOVE_DIRECT")
 	field(EGU,  "$(EGU)")
 	field(PREC, "$(PREC)")
-	field(DRVL, "$(DLLM)")
-	field(DRVH, "$(DHLM)")
 	field(LOPR, "$(DLLM)")
 	field(HOPR, "$(DHLM)")
 }
