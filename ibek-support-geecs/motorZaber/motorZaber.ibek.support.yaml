@@ -278,7 +278,11 @@ entity_models:
       The direct move on one ZaberAxis, opt-in per axis: $(P)$(M):move_direct,
       a target in the record's dial units sent as "move abs" at once, a move
       in progress included, which the device replaces (Zaber ASCII: a new
-      move interrupts the current one). For a loop that retargets on every
+      move interrupts the current one). MRES, DLLM and DHLM must be the
+      axis's own (the entity cannot read them from the ZaberAxis; an
+      instance checks it); they are fixed at boot, no record changes them.
+      Blocked while the record's DISP is 1 or SPMG is not Go; refused while a
+      move the record started runs. For a loop that retargets on every
       sample (ioc-loop's follow stepping); the motor record's own moves are
       unchanged and its RBV and DMOV follow the stage. Refused, as a record
       move is, without a fresh poll, without a reference (WR) unless the
@@ -327,8 +331,8 @@ entity_models:
 
     pre_init:
       - value: |
-          # ZaberAxisDirectMove(motorPort, motor): this axis's move_direct may send
-          ZaberAxisDirectMove("{{controller.name}}", {{motor}})
+          # ZaberAxisDirectMove(motorPort, motor, mres, low, high): this axis's move_direct may send, in low..high
+          ZaberAxisDirectMove("{{controller.name}}", {{motor}}, {{MRES}}, {{DLLM}}, {{DHLM}})
 
     databases:
       - file: ZaberDirectMove.db
@@ -337,7 +341,6 @@ entity_models:
           M:
           PORT: "{{controller.name}}"
           ADDR: "{{motor - 1}}"
-          MRES:
           EGU:
           PREC:
           DLLM:

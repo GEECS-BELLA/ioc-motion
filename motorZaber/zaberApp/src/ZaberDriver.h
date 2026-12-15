@@ -53,10 +53,7 @@
  * move command interrupts the current one). For a loop that retargets on every
  * sample; the motor record's own move path is unchanged. */
 #define ZaberMoveDirectString "ZABER_MOVE_DIRECT"
-#define ZaberDirectMresString "ZABER_DIRECT_MRES"
-#define ZaberDirectLowString  "ZABER_DIRECT_LOW"
-#define ZaberDirectHighString "ZABER_DIRECT_HIGH"
-#define NUM_ZABER_PARAMS 16
+#define NUM_ZABER_PARAMS 13
 
 /* The identity reads after get version, each retried until the device answers it (OK or RJ) */
 enum { ZABER_ID_DEVICEID = 1, ZABER_ID_SERIAL = 2, ZABER_ID_PERIPHERAL = 4, ZABER_ID_RESOLUTION = 8,
@@ -93,11 +90,10 @@ public:
   void configure(int device, int axis, int speedArgs, int allowHome, int powerPolicy, double powerOffDelay,
                  int allowUnreferenced, int allowClearWarnings);
   asynStatus clearWarnings();
-  /** The direct move: allowed only after ZaberAxisDirectMove; position in dial units */
-  void allowDirectMove(int allow) { allowDirect_ = allow ? 1 : 0; }
-  void setDirectMres(double mres) { directMres_ = mres; }
-  void setDirectLow(double low) { directLow_ = low; }
-  void setDirectHigh(double high) { directHigh_ = high; }
+  /** The direct move: allowed only after ZaberAxisDirectMove, which fixes its
+    * resolution and limits at boot (no record can change them); position in dial units */
+  void allowDirectMove(double mres, double low, double high)
+  { allowDirect_ = 1; directMres_ = mres; directLow_ = low; directHigh_ = high; }
   asynStatus moveDirect(double position);
   /** This axis is configured as (device, axis) */
   bool isAt(int device, int axis) const { return device_ == device && axis_ == axis; }
@@ -125,6 +121,7 @@ private:
   int statusSentRunning_; /**< The full status was sent once after iocInit (a fault present at boot reaches the record) */
   int firmware_;          /**< major * 100 + minor, 0 = unknown */
   int moving_;            /**< A move or home of ours is running */
+  int recordMove_;        /**< That move was the motor record's (move or home): a direct move waits for its end */
   int busy_;              /**< The last reply said BUSY */
   int homed_;             /**< Neither WR (no reference) nor WH (not homed to the calibration's reference) */
   int failures_;          /**< Consecutive failed polls */
@@ -180,9 +177,6 @@ protected:
   int ZaberClearWarnings_;
   int ZaberStopFailed_;
   int ZaberMoveDirect_;
-  int ZaberDirectMres_;
-  int ZaberDirectLow_;
-  int ZaberDirectHigh_;
 
 private:
   int nextId_;            /**< The next message id, 0..99 */
