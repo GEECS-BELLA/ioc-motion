@@ -1151,7 +1151,7 @@ in progress (Zaber ASCII: a new move command interrupts the current one); no
 `get pos` before it, the last poll's position and flags (up to the idle
 poll period old) standing for the stage's. The put does nothing while the
 record's `DISP` is 1 or its `SPMG` is not Go (`move_direct_blocked`, a
-calcout that tells the driver; the record itself is never disabled, so its
+calc that tells the driver through `move_direct_block_set`; the record itself is never disabled, so its
 readback keeps flowing), so an operator's Stop or Pause is not undone by the
 next sample. A refused put leaves the record in alarm and reading back the
 position until the next move. Refused, the

@@ -4,23 +4,29 @@
 # "move abs" at once, a move in progress included (the device replaces it).
 # For a loop that retargets on every sample. Refused, the record in alarm and
 # reading back the position, outside the axis's DLLM..DHLM (not clamped) and
-# while the record's DISP is 1 or SPMG is not Go (move_direct_blocked tells
-# the driver), so an operator's Stop or Pause is not undone by the next
+# while the record's DISP is 1 or SPMG is not Go (move_direct_blocked, through
+# move_direct_block_set, tells the driver), so an operator's Stop or Pause is not undone by the next
 # sample. At rest the record reads back the stage's position (asyn:READBACK,
 # each idle poll): after a boot, a record move or a refusal it holds where
 # the stage is, so a loop that takes its last target from it starts there;
 # during a move it keeps the target given. The motor record's VAL is not
 # changed by a direct move; its RBV and DMOV follow the stage.
-record(calcout, "$(P)$(M):move_direct_blocked")
+record(calc, "$(P)$(M):move_direct_blocked")
 {
 	field(DESC, "1: DISP or SPMG blocks direct moves")
-	field(DTYP, "asynInt32")
-	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_DIRECT_BLOCKED")
 	field(INPA, "$(P)$(M).DISP CP")
 	field(INPB, "$(P)$(M).SPMG CP")
 	field(CALC, "A#0||B#3")
-	field(OOPT, "Every Time")
 	field(PINI, "YES")
+	field(FLNK, "$(P)$(M):move_direct_block_set")
+}
+record(longout, "$(P)$(M):move_direct_block_set")
+{
+	field(DESC, "The block, to the driver")
+	field(DTYP, "asynInt32")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_DIRECT_BLOCKED")
+	field(DOL,  "$(P)$(M):move_direct_blocked NPP")
+	field(OMSL, "closed_loop")
 }
 record(ao, "$(P)$(M):move_direct")
 {
