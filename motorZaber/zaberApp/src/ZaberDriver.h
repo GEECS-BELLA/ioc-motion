@@ -53,6 +53,7 @@
  * move command interrupts the current one). For a loop that retargets on every
  * sample; the motor record's own move path is unchanged. */
 #define ZaberMoveDirectString "ZABER_MOVE_DIRECT"
+#define ZABER_DIRECT_SETTLE_DIAL 0.0005   /* dial units, so 0.5 um on an axis in mm (every direct-move axis so far): a stage at rest within this of the last direct target is on it (an encoder settles a few counts off); an axis in um would need it scaled */
 #define ZaberDirectBlockedString "ZABER_DIRECT_BLOCKED"   /* 1 while the record's DISP is 1 or SPMG is not Go (ZaberDirectMove.db) */
 #define NUM_ZABER_PARAMS 14
 
@@ -115,6 +116,8 @@ private:
   double directLow_;      /**< The direct move's lowest target, dial units (the axis's DLLM): a target outside is refused, not clamped */
   double directHigh_;     /**< Its highest (DHLM); low >= high: unset, refused */
   int directBlocked_;     /**< The record's DISP or SPMG blocks direct moves (from move_direct_blocked); 1 until it says otherwise */
+  int haveDirectTarget_;  /**< A direct move was sent since the readback last showed the stage elsewhere */
+  long directTarget_;     /**< That move's target, native units */
   int powerPolicy_;       /**< ZaberPowerPolicy */
   double powerOffDelay_;  /**< s after a move ends before "driver disable" (on_for_move) */
   int identified_;        /**< get version answered and every identity read in idDone_ */

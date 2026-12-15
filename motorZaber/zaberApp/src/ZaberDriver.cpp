@@ -277,7 +277,8 @@ asynStatus ZaberController::exchange(int device, int axis, const char *command, 
 ZaberAxis::ZaberAxis(ZaberController *pC, int axisNo)
   : asynMotorAxis(pC, axisNo),
     pC_(pC), device_(0), axis_(1), speedArgs_(0), allowHome_(0), allowUnreferenced_(0), allowClear_(0),
-    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0), directBlocked_(1), recordMove_(0),
+    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0), directBlocked_(1), haveDirectTarget_(0),
+    directTarget_(0), recordMove_(0),
     powerPolicy_(ZABER_POWER_LEAVE), powerOffDelay_(0.0), identified_(0), firmware_(0), moving_(0), busy_(0),
     idDone_(0), idPasses_(0), wlSide_(ZABER_WL_NONE), flagsComplete_(1), stopFailed_(0), statusSentRunning_(0),
     homed_(0), failures_(0), backoff_(0), driverOn_(1), weDisabled_(0), lastDirPositive_(1), offPending_(0),
@@ -575,6 +576,7 @@ asynStatus ZaberAxis::move(double position, int relative, double minVelocity, do
   }
   moving_ = 1;
   recordMove_ = 1;
+  haveDirectTarget_ = 0;                 /* a record move: the readback shows where it ends */
   busy_ = 1;
   offPending_ = 0;                       /* a new move: the last one's power-off and settle are moot */
   settling_ = 0;
@@ -658,6 +660,8 @@ asynStatus ZaberAxis::moveDirect(double position)
   }
   moving_ = 1;
   recordMove_ = 0;
+  haveDirectTarget_ = 1;
+  directTarget_ = target;
   busy_ = 1;
   setStopFailed(0);
   lastDirPositive_ = target >= lastPos_ ? 1 : 0;
@@ -671,6 +675,7 @@ asynStatus ZaberAxis::moveDirect(double position)
 
 void ZaberAxis::echoPosition(asynStatus status)
 {
+  if (status != asynSuccess) haveDirectTarget_ = 0;   /* the next rest poll posts again and clears the alarm */
   pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, status);
   pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
   pC_->callParamCallbacks(axisNo_);
@@ -710,6 +715,7 @@ asynStatus ZaberAxis::home(double minVelocity, double maxVelocity, double accele
   }
   moving_ = 1;
   recordMove_ = 1;
+  haveDirectTarget_ = 0;                 /* a record move: the readback shows where it ends */
   busy_ = 1;
   offPending_ = 0;
   settling_ = 0;
@@ -828,8 +834,14 @@ asynStatus ZaberAxis::poll(bool *moving)
      * after a boot or a record move it is where the stage is, so a loop that
      * takes its last target from it starts there; during a move of any kind
      * it keeps the target it was given. */
-    if (allowDirect_ && !busy_ && !moving_) {
-      /* at rest: the position, the status cleared (a refusal's alarm lasts until this poll) */
+    long settleBand = directMres_ > 0 ? NINT(ZABER_DIRECT_SETTLE_DIAL / directMres_) : 0;
+    if (allowDirect_ && !busy_ && !moving_ && !(haveDirectTarget_ && labs(lastPos_ - directTarget_) <= settleBand)) {
+      /* at rest away from the last direct move's target (a boot, a record
+       * move, a refusal): the position, the status cleared. At rest on that
+       * move's own target nothing is posted: the record already holds it, and a
+       * loop retargeting every frame would read a late echo of an earlier rest
+       * as a write that is not its own (ioc-loop's NotMine, 2026-12-15). */
+      haveDirectTarget_ = 0;
       pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, asynSuccess);
       pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
     }
