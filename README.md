@@ -1153,8 +1153,8 @@ poll period old) standing for the stage's. The put does nothing while the
 record's `DISP` is 1 or its `SPMG` is not Go (`move_direct_blocked`, a
 calc that tells the driver through `move_direct_block_set`; the record itself is never disabled, so its
 readback keeps flowing), so an operator's Stop or Pause is not undone by the
-next sample. A refused put leaves the record in alarm and reading back the
-position until the next move. Refused, the
+next sample. A refused put leaves the record in alarm until the next idle
+poll, which puts it back on the stage's position. Refused, the
 put's record alarmed and the reason logged: outside `DLLM`..`DHLM` (not
 clamped, as the motor record refuses one), when the last poll failed,
 without a reference (`WR`) unless `allow_unreferenced`, toward a latched

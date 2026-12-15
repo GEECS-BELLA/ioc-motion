@@ -2,7 +2,8 @@
 # entity, whose ZaberAxisDirectMove fixes the resolution and the accepted
 # range at boot): a target in the motor record's dial units, sent as
 # "move abs" at once, a move in progress included (the device replaces it).
-# For a loop that retargets on every sample. Refused, the record in alarm and
+# For a loop that retargets on every sample. Refused, the record in alarm
+# until the next idle poll and then on the stage's position again, and
 # reading back the position, outside the axis's DLLM..DHLM (not clamped) and
 # while the record's DISP is 1 or SPMG is not Go (move_direct_blocked, through
 # move_direct_block_set, tells the driver), so an operator's Stop or Pause is not undone by the next
