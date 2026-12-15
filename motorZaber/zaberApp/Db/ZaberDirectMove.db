@@ -7,7 +7,10 @@
 # record's DISP, STOP and SPMG block it: while DISP is 1 or SPMG is not Go
 # (Stop and Pause included) a put does nothing, so an operator's stop is not
 # undone by the next sample. The motor record's VAL is not changed; its RBV
-# and DMOV follow the stage as for any move.
+# and DMOV follow the stage as for any move. At rest the record reads back
+# the stage's position (asyn:READBACK, from each idle poll): after a boot or
+# a record move it holds where the stage is, so a loop that takes its last
+# target from it starts there; during a move it keeps the target given.
 record(calc, "$(P)$(M):move_direct_blocked")
 {
 	field(DESC, "1: DISP or SPMG blocks direct moves")
@@ -27,4 +30,5 @@ record(ao, "$(P)$(M):move_direct")
 	field(PREC, "$(PREC)")
 	field(LOPR, "$(DLLM)")
 	field(HOPR, "$(DHLM)")
+	info(asyn:READBACK, "1")
 }

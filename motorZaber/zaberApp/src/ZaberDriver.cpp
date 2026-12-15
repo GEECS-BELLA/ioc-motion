@@ -795,6 +795,12 @@ asynStatus ZaberAxis::poll(bool *moving)
     setIntegerParam(pC_->motorStatusLowLimit_, wlSide_ == ZABER_WL_LOW);
     if (wlSide_ == ZABER_WL_UNKNOWN) problem = 1;
     if (!busy_) setStopFailed(0);        /* at rest: the stop question is settled */
+    /* The direct move's record reads back the stage at rest (asyn:READBACK):
+     * after a boot or a record move it is where the stage is, so a loop that
+     * takes its last target from it starts there; during a move of any kind
+     * it keeps the target it was given. */
+    if (allowDirect_ && !busy_ && !moving_)
+      pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
 
     /* The end of a move. Under leave: done when the device is IDLE. Under
      * on_for_move (as motorAerotech's power policy): still not done (DMOV 0)

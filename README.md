@@ -1159,7 +1159,9 @@ without a reference (`WR`) unless `allow_unreferenced`, toward a latched
 (its retry or backlash leg would fight the target). The stage's stored
 limits refuse a target beyond them (`RJ`). The motor record's `VAL` is not
 changed by a direct move; its `RBV` and `DMOV` follow the stage, the poller
-woken to the moving period. An axis without the entity refuses a direct
+woken to the moving period. At rest `move_direct` reads back the stage's
+position (`asyn:READBACK`), so after a boot or a record move it holds where
+the stage is: a loop that takes its last target from it starts there. An axis without the entity refuses a direct
 move. DIR Pos and OFF 0 only: the target is in dial units.
 
 **Stop.** `stop` is sent unless a fresh, valid `get pos` reply says the
