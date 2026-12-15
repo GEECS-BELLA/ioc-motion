@@ -576,6 +576,7 @@ asynStatus ZaberAxis::move(double position, int relative, double minVelocity, do
   }
   moving_ = 1;
   recordMove_ = 1;
+  haveDirectTarget_ = 0;                 /* a record move: the readback shows where it ends */
   busy_ = 1;
   offPending_ = 0;                       /* a new move: the last one's power-off and settle are moot */
   settling_ = 0;
@@ -674,6 +675,7 @@ asynStatus ZaberAxis::moveDirect(double position)
 
 void ZaberAxis::echoPosition(asynStatus status)
 {
+  if (status != asynSuccess) haveDirectTarget_ = 0;   /* the next rest poll posts again and clears the alarm */
   pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, status);
   pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
   pC_->callParamCallbacks(axisNo_);
@@ -713,6 +715,7 @@ asynStatus ZaberAxis::home(double minVelocity, double maxVelocity, double accele
   }
   moving_ = 1;
   recordMove_ = 1;
+  haveDirectTarget_ = 0;                 /* a record move: the readback shows where it ends */
   busy_ = 1;
   offPending_ = 0;
   settling_ = 0;

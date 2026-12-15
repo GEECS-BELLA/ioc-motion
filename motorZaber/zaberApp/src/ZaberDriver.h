@@ -53,7 +53,7 @@
  * move command interrupts the current one). For a loop that retargets on every
  * sample; the motor record's own move path is unchanged. */
 #define ZaberMoveDirectString "ZABER_MOVE_DIRECT"
-#define ZABER_DIRECT_SETTLE_DIAL 0.0005   /* dial units: a stage at rest within this of the last direct target is on it (an encoder settles a few counts off) */
+#define ZABER_DIRECT_SETTLE_DIAL 0.0005   /* dial units, so 0.5 um on an axis in mm (every direct-move axis so far): a stage at rest within this of the last direct target is on it (an encoder settles a few counts off); an axis in um would need it scaled */
 #define ZaberDirectBlockedString "ZABER_DIRECT_BLOCKED"   /* 1 while the record's DISP is 1 or SPMG is not Go (ZaberDirectMove.db) */
 #define NUM_ZABER_PARAMS 14
 
