@@ -47,7 +47,13 @@
 #define ZaberResolutionString "ZABER_RESOLUTION"
 #define ZaberClearWarningsString "ZABER_CLEAR_WARNINGS"
 #define ZaberStopFailedString "ZABER_STOP_FAILED"
-#define NUM_ZABER_PARAMS 12
+/* The direct move (ZaberDirectMove.db, only on an axis given ZaberAxisDirectMove):
+ * a target in the record's dial units, sent as "move abs" at once, a move in
+ * progress included, which the device then replaces (protocol manual: a new
+ * move command interrupts the current one). For a loop that retargets on every
+ * sample; the motor record's own move path is unchanged. */
+#define ZaberMoveDirectString "ZABER_MOVE_DIRECT"
+#define NUM_ZABER_PARAMS 13
 
 /* The identity reads after get version, each retried until the device answers it (OK or RJ) */
 enum { ZABER_ID_DEVICEID = 1, ZABER_ID_SERIAL = 2, ZABER_ID_PERIPHERAL = 4, ZABER_ID_RESOLUTION = 8,
@@ -84,6 +90,11 @@ public:
   void configure(int device, int axis, int speedArgs, int allowHome, int powerPolicy, double powerOffDelay,
                  int allowUnreferenced, int allowClearWarnings);
   asynStatus clearWarnings();
+  /** The direct move: allowed only after ZaberAxisDirectMove, which fixes its
+    * resolution and limits at boot (no record can change them); position in dial units */
+  void allowDirectMove(double mres, double low, double high)
+  { allowDirect_ = 1; directMres_ = mres; directLow_ = low; directHigh_ = high; }
+  asynStatus moveDirect(double position);
   /** This axis is configured as (device, axis) */
   bool isAt(int device, int axis) const { return device_ == device && axis_ == axis; }
 
@@ -95,6 +106,10 @@ private:
   int allowHome_;         /**< 1: the record's home sends "home"; 0: refused */
   int allowUnreferenced_; /**< 1: moves accepted while WR (no reference); 0: refused */
   int allowClear_;        /**< 1: the clear_warnings record sends "warnings clear"; 0: refused */
+  int allowDirect_;       /**< 1: ZaberAxisDirectMove was called for this axis: the move_direct record sends; 0: refused */
+  double directMres_;     /**< Dial units per native unit for the direct move (the record's MRES, from ZaberDirectMove.db); 0: unset, refused */
+  double directLow_;      /**< The direct move's lowest target, dial units (the axis's DLLM): a target outside is refused, not clamped */
+  double directHigh_;     /**< Its highest (DHLM); low >= high: unset, refused */
   int powerPolicy_;       /**< ZaberPowerPolicy */
   double powerOffDelay_;  /**< s after a move ends before "driver disable" (on_for_move) */
   int identified_;        /**< get version answered and every identity read in idDone_ */
@@ -106,6 +121,7 @@ private:
   int statusSentRunning_; /**< The full status was sent once after iocInit (a fault present at boot reaches the record) */
   int firmware_;          /**< major * 100 + minor, 0 = unknown */
   int moving_;            /**< A move or home of ours is running */
+  int recordMove_;        /**< That move was the motor record's (move or home): a direct move waits for its end */
   int busy_;              /**< The last reply said BUSY */
   int homed_;             /**< Neither WR (no reference) nor WH (not homed to the calibration's reference) */
   int failures_;          /**< Consecutive failed polls */
@@ -145,6 +161,7 @@ public:
   ZaberAxis* getAxis(asynUser *pasynUser);
   ZaberAxis* getAxis(int axisNo);
   asynStatus writeInt32(asynUser *pasynUser, epicsInt32 value);
+  asynStatus writeFloat64(asynUser *pasynUser, epicsFloat64 value);
 
 protected:
   int ZaberFlag_;
@@ -159,6 +176,7 @@ protected:
   int ZaberResolution_;
   int ZaberClearWarnings_;
   int ZaberStopFailed_;
+  int ZaberMoveDirect_;
 
 private:
   int nextId_;            /**< The next message id, 0..99 */

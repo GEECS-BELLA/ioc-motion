@@ -1,0 +1,30 @@
+# ioc-motion: the Zaber direct move, for one axis (the motorZaber.ZaberDirectMove
+# entity, whose ZaberAxisDirectMove fixes the resolution and the accepted
+# range at boot): a target in the motor record's dial units, sent as
+# "move abs" at once, a move in progress included (the device replaces it).
+# For a loop that retargets on every sample. A target outside the axis's
+# DLLM..DHLM is refused (the put alarms, nothing sent), not clamped. The
+# record's DISP, STOP and SPMG block it: while DISP is 1 or SPMG is not Go
+# (Stop and Pause included) a put does nothing, so an operator's stop is not
+# undone by the next sample. The motor record's VAL is not changed; its RBV
+# and DMOV follow the stage as for any move.
+record(calc, "$(P)$(M):move_direct_blocked")
+{
+	field(DESC, "1: DISP or SPMG blocks direct moves")
+	field(INPA, "$(P)$(M).DISP CP")
+	field(INPB, "$(P)$(M).SPMG CP")
+	field(CALC, "A#0||B#3")
+	field(PINI, "YES")
+}
+record(ao, "$(P)$(M):move_direct")
+{
+	field(DESC, "Move now, replacing a move in progress")
+	field(DTYP, "asynFloat64")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_MOVE_DIRECT")
+	field(SDIS, "$(P)$(M):move_direct_blocked")
+	field(DISV, "1")
+	field(EGU,  "$(EGU)")
+	field(PREC, "$(PREC)")
+	field(LOPR, "$(DLLM)")
+	field(HOPR, "$(DHLM)")
+}

@@ -1137,6 +1137,31 @@ own stored `maxspeed` and `accel` govern and the record's VELO is
 informational. The driver never writes a setting: they are the device's
 configuration (decision 15's exception).
 
+**The direct move (opt-in, one axis at a time).** A loop that retargets on
+every sample cannot use the motor record: a new `VAL` during a move makes
+the record stop and then start the new move, so a target arriving every
+30 ms never overrides the one in flight. The `motorZaber.ZaberDirectMove`
+entity, listed after an axis's `ZaberAxis` with the same controller,
+motor, `P`, `M`, `MRES`, `DLLM` and `DHLM` (the entity cannot read them from
+the axis: an instance checks they agree), adds `$(P)$(M):move_direct` (dial
+units) and calls `ZaberAxisDirectMove`, which fixes the resolution and the
+accepted range at boot: no record changes them. A put sends
+`move abs <target>` at once, BUSY or not, and the device replaces the move
+in progress (Zaber ASCII: a new move command interrupts the current one); no
+`get pos` before it, the last poll's position and flags (up to the idle
+poll period old) standing for the stage's. The put does nothing while the
+record's `DISP` is 1 or its `SPMG` is not Go (`move_direct_blocked`), so an
+operator's Stop or Pause is not undone by the next sample. Refused, the
+put's record alarmed and the reason logged: outside `DLLM`..`DHLM` (not
+clamped, as the motor record refuses one), when the last poll failed,
+without a reference (`WR`) unless `allow_unreferenced`, toward a latched
+`WL`, under `on_for_move`, and while a move the record started is running
+(its retry or backlash leg would fight the target). The stage's stored
+limits refuse a target beyond them (`RJ`). The motor record's `VAL` is not
+changed by a direct move; its `RBV` and `DMOV` follow the stage, the poller
+woken to the moving period. An axis without the entity refuses a direct
+move. DIR Pos and OFF 0 only: the target is in dial units.
+
 **Stop.** `stop` is sent unless a fresh, valid `get pos` reply says the
 axis is IDLE: a timeout, a garbled line or a rejection sends it anyway (a
 stop to an idle axis is harmless; one lost to a dropped reply is not), and a
