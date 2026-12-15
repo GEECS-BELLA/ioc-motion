@@ -828,8 +828,11 @@ asynStatus ZaberAxis::poll(bool *moving)
      * after a boot or a record move it is where the stage is, so a loop that
      * takes its last target from it starts there; during a move of any kind
      * it keeps the target it was given. */
-    if (allowDirect_ && !busy_ && !moving_)
-      pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);   /* status untouched: a refusal's alarm stays until a move */
+    if (allowDirect_ && !busy_ && !moving_) {
+      /* at rest: the position, the status cleared (a refusal's alarm lasts until this poll) */
+      pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, asynSuccess);
+      pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
+    }
 
     /* The end of a move. Under leave: done when the device is IDLE. Under
      * on_for_move (as motorAerotech's power policy): still not done (DMOV 0)
