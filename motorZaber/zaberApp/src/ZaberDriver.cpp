@@ -157,8 +157,11 @@ asynStatus ZaberController::writeFloat64(asynUser *pasynUser, epicsFloat64 value
     if (!pAxis) return asynError;
     asynStatus status = pAxis->moveDirect(value);
     if (status == asynSuccess) {
-      setParamStatus(pAxis->axisNo_, ZaberMoveDirect_, asynSuccess);
-      setDoubleParam(pAxis->axisNo_, ZaberMoveDirect_, value);
+      /* Nothing posted: the record already holds the value just written. An
+       * echo here comes back through asyn's readback after the put completes,
+       * so at a loop's 33 Hz it lands after the loop's next put and reads as
+       * an old target (ioc-loop's NotMine, 2026-12-15 23:4x). The readback
+       * posts only where the stage is not where a direct move sent it (poll). */
       callParamCallbacks(pAxis->axisNo_);
     } else {
       /* refused or failed: the record reads back where the stage is, in alarm
