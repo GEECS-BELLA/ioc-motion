@@ -97,6 +97,7 @@ public:
   void allowDirectMove(double mres, double low, double high)
   { allowDirect_ = 1; directMres_ = mres; directLow_ = low; directHigh_ = high; }
   void setDirectBlocked(int blocked) { directBlocked_ = blocked ? 1 : 0; }
+  void markDirectStale() { directStale_ = 1; }
   /** The direct move's record at rest: the stage's position, status success */
   void echoPosition(asynStatus status);
   asynStatus moveDirect(double position);
@@ -117,6 +118,7 @@ private:
   double directHigh_;     /**< Its highest (DHLM); low >= high: unset, refused */
   int directBlocked_;     /**< The record's DISP or SPMG blocks direct moves (from move_direct_blocked); 1 until it says otherwise */
   int haveDirectTarget_;  /**< A direct move was sent since the readback last showed the stage elsewhere */
+  int directStale_;       /**< The parameter lags the record (a put was not echoed): the next rest post must go out */
   long directTarget_;     /**< That move's target, native units */
   int powerPolicy_;       /**< ZaberPowerPolicy */
   double powerOffDelay_;  /**< s after a move ends before "driver disable" (on_for_move) */

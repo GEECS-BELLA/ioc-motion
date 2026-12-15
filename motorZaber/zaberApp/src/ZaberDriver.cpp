@@ -157,9 +157,13 @@ asynStatus ZaberController::writeFloat64(asynUser *pasynUser, epicsFloat64 value
     if (!pAxis) return asynError;
     asynStatus status = pAxis->moveDirect(value);
     if (status == asynSuccess) {
-      setParamStatus(pAxis->axisNo_, ZaberMoveDirect_, asynSuccess);
-      setDoubleParam(pAxis->axisNo_, ZaberMoveDirect_, value);
-      callParamCallbacks(pAxis->axisNo_);
+      /* Nothing posted: the record already holds the value just written. An
+       * echo here comes back through asyn's readback after the put completes,
+       * so at a loop's 33 Hz it lands after the loop's next put and reads as
+       * an old target (ioc-loop's NotMine, 2026-12-15 23:4x). The readback
+       * posts only where the stage is not where a direct move sent it (poll),
+       * and that post must go out even at the parameter's old value. */
+      pAxis->markDirectStale();
     } else {
       /* refused or failed: the record reads back where the stage is, in alarm
        * (the readback carries the error status), so a loop's last target is
@@ -277,7 +281,7 @@ asynStatus ZaberController::exchange(int device, int axis, const char *command, 
 ZaberAxis::ZaberAxis(ZaberController *pC, int axisNo)
   : asynMotorAxis(pC, axisNo),
     pC_(pC), device_(0), axis_(1), speedArgs_(0), allowHome_(0), allowUnreferenced_(0), allowClear_(0),
-    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0), directBlocked_(1), haveDirectTarget_(0),
+    allowDirect_(0), directMres_(0.0), directLow_(0.0), directHigh_(0.0), directBlocked_(1), haveDirectTarget_(0), directStale_(0),
     directTarget_(0), recordMove_(0),
     powerPolicy_(ZABER_POWER_LEAVE), powerOffDelay_(0.0), identified_(0), firmware_(0), moving_(0), busy_(0),
     idDone_(0), idPasses_(0), wlSide_(ZABER_WL_NONE), flagsComplete_(1), stopFailed_(0), statusSentRunning_(0),
@@ -843,6 +847,10 @@ asynStatus ZaberAxis::poll(bool *moving)
        * as a write that is not its own (ioc-loop's NotMine, 2026-12-15). */
       haveDirectTarget_ = 0;
       pC_->setParamStatus(axisNo_, pC_->ZaberMoveDirect_, asynSuccess);
+      if (directStale_) {                /* the record holds a put the parameter never saw: force the post */
+        pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, NAN);
+        directStale_ = 0;
+      }
       pC_->setDoubleParam(axisNo_, pC_->ZaberMoveDirect_, (double)lastPos_ * directMres_);
     }
 
