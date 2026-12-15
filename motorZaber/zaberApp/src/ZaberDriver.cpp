@@ -646,6 +646,7 @@ asynStatus ZaberAxis::moveDirect(double position)
   setIntegerParam(pC_->motorStatusDone_, 0);
   setIntegerParam(pC_->motorStatusMoving_, 1);
   callParamCallbacks();
+  pC_->wakeupPoller();                   /* polls at the moving period now: a record's move wakes it, this is not one */
   return asynSuccess;
 }
 
