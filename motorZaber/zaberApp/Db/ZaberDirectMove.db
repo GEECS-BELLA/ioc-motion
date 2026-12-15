@@ -2,21 +2,24 @@
 # entity, whose ZaberAxisDirectMove fixes the resolution and the accepted
 # range at boot): a target in the motor record's dial units, sent as
 # "move abs" at once, a move in progress included (the device replaces it).
-# For a loop that retargets on every sample. A target outside the axis's
-# DLLM..DHLM is refused (the put alarms, nothing sent), not clamped. The
-# record's DISP, STOP and SPMG block it: while DISP is 1 or SPMG is not Go
-# (Stop and Pause included) a put does nothing, so an operator's stop is not
-# undone by the next sample. The motor record's VAL is not changed; its RBV
-# and DMOV follow the stage as for any move. At rest the record reads back
-# the stage's position (asyn:READBACK, from each idle poll): after a boot or
-# a record move it holds where the stage is, so a loop that takes its last
-# target from it starts there; during a move it keeps the target given.
-record(calc, "$(P)$(M):move_direct_blocked")
+# For a loop that retargets on every sample. Refused, the record in alarm and
+# reading back the position, outside the axis's DLLM..DHLM (not clamped) and
+# while the record's DISP is 1 or SPMG is not Go (move_direct_blocked tells
+# the driver), so an operator's Stop or Pause is not undone by the next
+# sample. At rest the record reads back the stage's position (asyn:READBACK,
+# each idle poll): after a boot, a record move or a refusal it holds where
+# the stage is, so a loop that takes its last target from it starts there;
+# during a move it keeps the target given. The motor record's VAL is not
+# changed by a direct move; its RBV and DMOV follow the stage.
+record(calcout, "$(P)$(M):move_direct_blocked")
 {
 	field(DESC, "1: DISP or SPMG blocks direct moves")
+	field(DTYP, "asynInt32")
+	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_DIRECT_BLOCKED")
 	field(INPA, "$(P)$(M).DISP CP")
 	field(INPB, "$(P)$(M).SPMG CP")
 	field(CALC, "A#0||B#3")
+	field(OOPT, "Every Time")
 	field(PINI, "YES")
 }
 record(ao, "$(P)$(M):move_direct")
@@ -24,8 +27,6 @@ record(ao, "$(P)$(M):move_direct")
 	field(DESC, "Move now, replacing a move in progress")
 	field(DTYP, "asynFloat64")
 	field(OUT,  "@asyn($(PORT),$(ADDR))ZABER_MOVE_DIRECT")
-	field(SDIS, "$(P)$(M):move_direct_blocked")
-	field(DISV, "1")
 	field(EGU,  "$(EGU)")
 	field(PREC, "$(PREC)")
 	field(LOPR, "$(DLLM)")
