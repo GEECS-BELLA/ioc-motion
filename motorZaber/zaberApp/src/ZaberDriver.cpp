@@ -14,7 +14,8 @@
  *                        get peripheralid (peripheral.id), get resolution,
  *                        get maxspeed, get limit.min, get limit.max (axis)
  *   every poll:          get pos; and warnings (the full flag list, a read)
- *                        when the reply's top flag is not "--". An axis
+ *                        when the reply's top flag is a fault or a
+ *                        warning (not "--", not a notice). An axis
  *                        silent for ZABER_POLL_FAILURES polls is asked only
  *                        once per ZABER_BACKOFF_POLLS polls
  *   writes:              move abs <pos> [<speed> <accel>] (a move; refused
@@ -406,8 +407,9 @@ void ZaberAxis::identify()
   identified_ = (idDone_ == ZABER_ID_ALL);
 }
 
-/** The flags of a fresh reply: none when the top flag is "--", else the full
-  * list ("warnings": "<count> <flag> <flag> ..."). If that query fails only
+/** The flags of a fresh reply: none when the top flag is "--", the top flag
+  * alone when it is a notice, else the full list ("warnings": "<count> <flag>
+  * <flag> ..."). If that query fails only
   * the top flag is known and flagsComplete_ is 0: a lower flag (WR under a
   * fault or a W flag that outranks it) may be hidden, and a move is refused. */
 void ZaberAxis::takeFlags(const ZaberReply &top)
@@ -417,6 +419,17 @@ void ZaberAxis::takeFlags(const ZaberReply &top)
   flagsComplete_ = 1;
   pC_->setStringParam(axisNo_, pC_->ZaberFlag_, top.flag);
   if (strcmp(top.flag, "--") == 0) return;
+  if (top.flag[0] == 'N') {
+    /* A reply carries the highest-priority flag active, and every fault (F)
+     * and warning (W) outranks every notice (N): with a notice on top none
+     * is active, and nothing this driver acts on can be hidden. No query:
+     * a direct move that retargets a running one raises NI on every move,
+     * and the query cost a second exchange per move, half the line at a
+     * 33 Hz loop (2026-12-15). Lower notices go unlisted in :warnings. */
+    strcpy(flags_[0], top.flag);
+    nflags_ = 1;
+    return;
+  }
   if (cmd("warnings", &r) == asynSuccess && r.ok) {
     char *save = NULL, *tok = strtok_r(r.data, " ", &save);    /* the count */
     while (tok && (tok = strtok_r(NULL, " ", &save)) != NULL && nflags_ < ZABER_MAX_FLAGS) {
