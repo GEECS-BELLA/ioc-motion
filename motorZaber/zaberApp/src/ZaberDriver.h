@@ -126,7 +126,7 @@ private:
   int idDone_;            /**< ZABER_ID_* bits: the identity reads the device has answered */
   int idPasses_;          /**< identify() passes since get version answered; reads still unanswered after ZABER_ID_PASSES are given up */
   int wlSide_;           /**< ZABER_WL_*: the side a latched WL was taken for, on the poll it appeared */
-  int flagsComplete_;     /**< The flag list is the device's full one (warnings answered, or the top flag was --) */
+  int flagsComplete_;     /**< The flag list is the device's full one (warnings answered, or the top flag was -- or a notice, lower notices then unlisted) */
   int stopFailed_;        /**< The last stop got no reply or a rejection: an alarm until a stop or move is acknowledged */
   int statusSentRunning_; /**< The full status was sent once after iocInit (a fault present at boot reaches the record) */
   int firmware_;          /**< major * 100 + minor, 0 = unknown */

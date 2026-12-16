@@ -494,7 +494,8 @@ void ZaberAxis::scheduleOff(double delay)
 }
 
 /** "warnings clear", from the clear_warnings record: clears the latching
-  * flags (FS, FE, FT, FQ, FB, WL, WS, NI ...) that only it clears. Only with
+  * flags (FS, FE, FT, FQ, FB, WL, WS ...) that only it clears (NI also
+  * clears at the next move from rest). Only with
   * allow_clear_warnings, and only from a WRITER (access.acf). */
 asynStatus ZaberAxis::clearWarnings()
 {
