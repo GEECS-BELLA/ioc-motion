@@ -676,6 +676,7 @@ asynStatus ZaberAxis::moveDirect(double position)
               driverName, functionName, device_, axis_, command, r.data);
     return asynError;
   }
+  int fromRest = !moving_;
   moving_ = 1;
   recordMove_ = 0;
   haveDirectTarget_ = 1;
@@ -687,7 +688,12 @@ asynStatus ZaberAxis::moveDirect(double position)
   setIntegerParam(pC_->motorStatusDone_, 0);
   setIntegerParam(pC_->motorStatusMoving_, 1);
   callParamCallbacks();
-  pC_->wakeupPoller();                   /* polls at the moving period now: a record's move wakes it, this is not one */
+  /* From rest, wake the poller so it polls at the moving period now (a
+   * record's move wakes it, this is not one). While the axis already moves it
+   * polls at that period anyway, and a wake there is an immediate "get pos"
+   * after every move: a second serial exchange per move, 32 ms a move instead
+   * of 16, at a loop retargeting every frame (2026-12-16, 50 frames/s). */
+  if (fromRest) pC_->wakeupPoller();
   return asynSuccess;
 }
 
